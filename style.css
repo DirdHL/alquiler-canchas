@@ -3234,6 +3234,16 @@ select option {
     align-items: stretch;
 }
 
+/* Documento del cliente: selector DNI/RUC + número */
+.doc-row {
+    display: flex;
+    gap: 8px;
+}
+
+.doc-row .doc-type-wrapper {
+    flex: 0 0 110px;
+}
+
 .add-medio-row .input-wrapper {
     flex: 1;
     min-width: 0;

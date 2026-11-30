@@ -75,6 +75,49 @@ function addDaysToDateString(dateStr, days) {
 }
 
 // ----------------------------------------------------
+// Documento del cliente: DNI o RUC (uno de los dos). Se guarda en la columna dni_cliente:
+// el DNI tal cual (como siempre) y el RUC con el prefijo "RUC ", p. ej. "RUC 20123456789".
+// ----------------------------------------------------
+const RUC_LENGTH = 11;
+
+function parseClientDocument(value) {
+    const raw = String(value === null || value === undefined ? '' : value).trim();
+    const ruc = raw.match(/^RUC\s*:?\s*(.*)$/i);
+    return ruc ? { tipo: 'RUC', numero: ruc[1].trim() } : { tipo: 'DNI', numero: raw };
+}
+
+function formatClientDocument(tipo, numero) {
+    const clean = String(numero || '').trim();
+    if (!clean) return '';
+    return tipo === 'RUC' ? `RUC ${clean}` : clean;
+}
+
+// Ajusta el campo del número al tipo elegido (largo máximo y ejemplo)
+function updateDocTypeInput() {
+    const typeSelect = document.getElementById('bookingDocType');
+    const input = document.getElementById('bookingDni');
+    if (!typeSelect || !input) return;
+    const isRuc = typeSelect.value === 'RUC';
+    input.maxLength = isRuc ? RUC_LENGTH : 12;
+    input.placeholder = isRuc ? 'Ej. 20123456789' : 'Ej. 12345678';
+}
+
+function setClientDocumentInputs(value) {
+    const doc = parseClientDocument(value);
+    const typeSelect = document.getElementById('bookingDocType');
+    if (typeSelect) typeSelect.value = doc.tipo;
+    updateDocTypeInput();
+    document.getElementById('bookingDni').value = doc.numero;
+}
+
+function getClientDocumentInputs() {
+    const typeSelect = document.getElementById('bookingDocType');
+    const tipo = typeSelect && typeSelect.value === 'RUC' ? 'RUC' : 'DNI';
+    const numero = document.getElementById('bookingDni').value.trim();
+    return { tipo, numero };
+}
+
+// ----------------------------------------------------
 // Grupos de reserva: una reserva de varios bungalows se guarda como una fila por bungalow
 // con el mismo cliente, fechas y horario.
 // ----------------------------------------------------
@@ -340,6 +383,11 @@ function setupEventListeners() {
         bookingDni.addEventListener('input', function () {
             this.value = this.value.replace(/[^0-9]/g, '');
         });
+    }
+    // DNI o RUC: al cambiar el tipo se ajusta el campo del número
+    const bookingDocType = document.getElementById('bookingDocType');
+    if (bookingDocType) {
+        bookingDocType.addEventListener('change', updateDocTypeInput);
     }
 
     // Si cambian fechas, horario o bungalows, el total vuelve a calcularse solo.
@@ -893,6 +941,7 @@ function openBookingModal(dateStr = null) {
     populateMediosDropdown(DEFAULT_MEDIOS[0]);
     document.getElementById('bookingName').required = true;
     document.getElementById('bookingDni').required = true;
+    setClientDocumentInputs('');
 
     // Prepopulate inputs
     const today = new Date();
@@ -962,7 +1011,7 @@ function openBookingEditModal(booking) {
 
     // Cliente, turno y fechas
     document.getElementById('bookingName').value = original.nombre_cliente || '';
-    document.getElementById('bookingDni').value = original.dni_cliente || '';
+    setClientDocumentInputs(original.dni_cliente);
     const phoneInput = document.getElementById('bookingPhone');
     if (phoneInput) phoneInput.value = original.telefono_cliente || '';
     document.getElementById('bookingHorario').value = original.horario;
@@ -1680,9 +1729,13 @@ async function saveBookingFromForm() {
     if (dateError) return showError(dateError);
 
     const nameValue = document.getElementById('bookingName').value.trim();
-    const dniValue = document.getElementById('bookingDni').value.trim();
+    const clientDoc = getClientDocumentInputs();
     if (!nameValue) return showError('⚠️ El Nombre es obligatorio.');
-    if (!dniValue) return showError('⚠️ El DNI es obligatorio.');
+    if (!clientDoc.numero) return showError(`⚠️ El ${clientDoc.tipo} es obligatorio (pon el DNI o el RUC del cliente).`);
+    if (clientDoc.tipo === 'RUC' && !new RegExp(`^\\d{${RUC_LENGTH}}$`).test(clientDoc.numero)) {
+        return showError(`⚠️ El RUC debe tener ${RUC_LENGTH} dígitos.`);
+    }
+    const dniValue = formatClientDocument(clientDoc.tipo, clientDoc.numero);
 
     const extraHours = parseInt(document.getElementById('bookingHorasExtras').value) || 0;
 
@@ -3074,7 +3127,7 @@ function copyReservationDetails() {
     const source = document.getElementById('bookingSource').value;
 
     const horasExtras = parseInt(document.getElementById('bookingHorasExtras').value) || 0;
-    const dni = document.getElementById('bookingDni') ? document.getElementById('bookingDni').value.trim() : '';
+    const clientDoc = document.getElementById('bookingDni') ? getClientDocumentInputs() : { tipo: 'DNI', numero: '' };
 
     const dateInObj = new Date(checkIn + 'T00:00:00');
     let weekdayIn = dateInObj.toLocaleDateString('es-PE', { weekday: 'long' });
@@ -3101,8 +3154,8 @@ function copyReservationDetails() {
 
     let msg = `🏡 *RESERVA DE BUNGALOW* 🏡\n\n`;
     msg += `*Cliente:* ${name}\n`;
-    if (dni) {
-        msg += `*DNI:* ${dni}\n`;
+    if (clientDoc.numero) {
+        msg += `*${clientDoc.tipo}:* ${clientDoc.numero}\n`;
     }
     msg += `*Fecha Ingreso:* ${formattedIn}${checkInTime ? ` - ${checkInTime}` : ''}\n`;
     msg += `*Fecha Salida:* ${formattedOut}${checkOutTime ? ` - ${checkOutTime}` : ''}\n`;
@@ -3654,7 +3707,7 @@ async function exportAllDataToExcel() {
 
     const clientColsDef = [
         { header: 'Nombre del Cliente', key: 'nombre', width: 35 },
-        { header: 'DNI', key: 'dni', width: 16 },
+        { header: 'DNI / RUC', key: 'dni', width: 18 },
         { header: 'Asesores que lo atendieron', key: 'asesores', width: 35 },
         { header: 'Medios de Contacto', key: 'medios', width: 30 },
         { header: 'Número de Reservas', key: 'num_reservas', width: 20 },
@@ -3737,7 +3790,7 @@ async function exportAllDataToExcel() {
 
         const dataRow = clientsWs.addRow({
             nombre: c.name,
-            dni: c.dni || 'Sin DNI',
+            dni: c.dni || 'Sin DNI / RUC',
             asesores: advisorsStr,
             medios: mediosStr,
             num_reservas: Object.keys(c.dateCounts).length,
@@ -3770,7 +3823,7 @@ async function exportAllDataToExcel() {
         { header: 'Fecha Salida', key: 'fecha_salida', width: 14 },             // Col C (3)
         { header: 'Horario', key: 'horario', width: 16 },                      // Col D (4)
         { header: 'Cliente', key: 'cliente', width: 28 },                      // Col E (5)
-        { header: 'DNI', key: 'dni', width: 14 },                              // Col F (6)
+        { header: 'DNI / RUC', key: 'dni', width: 18 },                        // Col F (6)
         { header: 'Teléfono', key: 'telefono', width: 14 },                    // Col G (7)
         { header: 'Asesor', key: 'asesor', width: 18 },                        // Col H (8)
         { header: 'Medio de Contacto', key: 'medio', width: 18 },              // Col I (9)

@@ -460,3 +460,37 @@ test('el botón Casa completa desmarca todo si ya estaban los 6 y avisa si algú
     assert.deepEqual(h.checkedBungalows(), []);
     assert.equal(h.el('btnCasaCompleta').classList.contains('active'), false);
 });
+
+test('se puede registrar con RUC en lugar de DNI y al editar se recupera el tipo', async () => {
+    const h = withLocalRows([]);
+    fillNewBooking(h);
+    h.change('bookingDocType', 'RUC');
+    h.el('bookingDni').value = '20123456789';
+    await h.submit();
+    const [saved] = savedRows(h);
+    assert.equal(saved.dni_cliente, 'RUC 20123456789');
+
+    h.api.openBookingEditModal(saved);
+    assert.equal(h.el('bookingDocType').value, 'RUC');
+    assert.equal(h.el('bookingDni').value, '20123456789');
+
+    // Una reserva antigua (solo DNI) se sigue abriendo como DNI
+    h.api.openBookingEditModal(row('old', 3));
+    assert.equal(h.el('bookingDocType').value, 'DNI');
+    assert.equal(h.el('bookingDni').value, '12345678');
+});
+
+test('con DNI se guarda igual que antes y el RUC exige 11 dígitos', async () => {
+    const h = withLocalRows([]);
+    fillNewBooking(h);
+    await h.submit();
+    assert.equal(savedRows(h)[0].dni_cliente, '87654321');
+
+    const h2 = withLocalRows([]);
+    fillNewBooking(h2);
+    h2.change('bookingDocType', 'RUC');
+    h2.el('bookingDni').value = '2012345';
+    await h2.submit();
+    assert.equal(savedRows(h2).length, 0, 'un RUC incompleto no se guarda');
+    assert.match(h2.el('bookingError').innerHTML || h2.el('bookingError').textContent, /11 dígitos/);
+});

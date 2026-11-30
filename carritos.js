@@ -716,6 +716,7 @@ function openBookingModal(booking = null, defaultDate = null) {
     document.getElementById('formBooking').reset();
     document.getElementById('bookingId').value = '';
     document.getElementById('bookingError').textContent = '';
+    setClientDocumentInputs('');
     const refInputReset = document.getElementById('bookingReferencia');
     if (refInputReset) refInputReset.value = '';
     const movInputReset = document.getElementById('bookingIncluyeMovilidad');
@@ -747,7 +748,7 @@ function openBookingModal(booking = null, defaultDate = null) {
         document.getElementById('modalTitle').textContent = 'Editar Reserva';
         document.getElementById('bookingId').value = booking.id;
         document.getElementById('bookingName').value = booking.nombre_cliente || '';
-        document.getElementById('bookingDni').value = booking.telefono_cliente || '';
+        setClientDocumentInputs(booking.telefono_cliente);
 
         let tipoVal = booking.tipo_evento || '';
         let lugarVal = '';
@@ -905,6 +906,14 @@ async function handleSaveBooking(e) {
         return;
     }
 
+    // DNI o RUC del cliente
+    const clientDoc = getClientDocumentInputs();
+    const docError = getClientDocumentError(clientDoc, { required: !isBlock });
+    if (docError) {
+        document.getElementById('bookingError').textContent = docError;
+        return;
+    }
+
     const targetDate = document.getElementById('bookingFecha').value;
     const bookingId = document.getElementById('bookingId').value;
 
@@ -958,7 +967,7 @@ async function handleSaveBooking(e) {
             categoria: categoria,
             item: item,
             nombre_cliente: document.getElementById('bookingName').value,
-            telefono_cliente: document.getElementById('bookingDni').value,
+            telefono_cliente: clientDoc.valor,
             fecha_reserva: document.getElementById('bookingFecha').value,
             hora_inicio: document.getElementById('bookingHoraInicio').value,
             hora_fin: document.getElementById('bookingHoraFin').value,
@@ -1996,7 +2005,7 @@ async function exportAllDataToExcel() {
         { header: 'Categoría', key: 'categoria', width: 18 },
         { header: 'Artículo', key: 'item', width: 22 },
         { header: 'Cliente', key: 'cliente', width: 25 },
-        { header: 'DNI / Teléfono', key: 'celular', width: 14 },
+        { header: 'DNI / RUC', key: 'celular', width: 18 },
         { header: 'Fecha Reserva', key: 'fecha_reserva', width: 14 },
         { header: 'Hora Inicio', key: 'hora_inicio', width: 12 },
         { header: 'Hora Fin', key: 'hora_fin', width: 12 },
@@ -2204,7 +2213,7 @@ function handleCopyReservation() {
     const title = isSnacks ? '📝 *RESERVA DE CARRITOS SNACKS* 🩷' : '📝 *RESERVA DE INFLABLES* 💛';
 
     const nombre = (document.getElementById('bookingName').value || '').trim();
-    const dni = (document.getElementById('bookingDni').value || '').trim();
+    const clientDoc = getClientDocumentInputs();
     const tipoEvento = (document.getElementById('bookingTipoEvento').value || '').trim();
     const lugar = (document.getElementById('bookingLugar').value || '').trim();
     const refEl = document.getElementById('bookingReferencia');
@@ -2264,7 +2273,7 @@ function handleCopyReservation() {
 
     let text = `${title}\n\n`;
     text += `*Cliente:* ${nombre}\n`;
-    if (dni) text += `*DNI:* ${dni}\n`;
+    if (clientDoc.numero) text += `*${clientDoc.tipo}:* ${clientDoc.numero}\n`;
     if (tipoEvento) text += `*Tipo de evento:* ${tipoEvento}\n`;
     text += `*Fecha de evento:* ${formatDateWsp(fecha)}\n`;
     text += `*Hora:* ${formatTime12h(horaInicio)} a ${formatTime12h(horaFin)}\n`;

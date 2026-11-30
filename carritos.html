@@ -230,11 +230,20 @@
 
                     <div class="form-row" id="rowClientDetails" style="grid-template-columns: 1fr;">
                         <div class="form-group">
-                            <label for="bookingDni">DNI *</label>
-                            <div class="input-wrapper">
-                                <i data-lucide="credit-card"></i>
-                                <input type="text" id="bookingDni" placeholder="Ej. 12345678" maxlength="8"
-                                    inputmode="numeric" pattern="[0-9]*" required>
+                            <label for="bookingDni">DNI o RUC *</label>
+                            <div class="doc-row">
+                                <div class="input-wrapper doc-type-wrapper">
+                                    <i data-lucide="id-card"></i>
+                                    <select id="bookingDocType" title="Tipo de documento">
+                                        <option value="DNI" selected>DNI</option>
+                                        <option value="RUC">RUC</option>
+                                    </select>
+                                </div>
+                                <div class="input-wrapper">
+                                    <i data-lucide="credit-card"></i>
+                                    <input type="text" id="bookingDni" placeholder="Ej. 12345678" maxlength="8"
+                                        inputmode="numeric" pattern="[0-9]*" required>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -804,7 +813,7 @@ ALTER PUBLICATION supabase_realtime ADD TABLE reservas_carritos;
                                 <tr
                                     style="border-bottom: 1px solid var(--border-color); background: rgba(255, 255, 255, 0.03);">
                                     <th style="padding: 12px 16px; color: var(--text-secondary);">Nombre</th>
-                                    <th style="padding: 12px 16px; color: var(--text-secondary);">DNI / Teléfono</th>
+                                    <th style="padding: 12px 16px; color: var(--text-secondary);">DNI / RUC</th>
                                     <th style="padding: 12px 16px; color: var(--text-secondary);">Nro Reservas</th>
                                 </tr>
                             </thead>
@@ -844,6 +853,7 @@ ALTER PUBLICATION supabase_realtime ADD TABLE reservas_carritos;
     </div>
 
     <!-- Script triggers and main logic -->
+    <script src="documento-cliente.js"></script>
     <script src="carritos.js"></script>
     <script src="medios-contacto.js"></script>
 </body>
