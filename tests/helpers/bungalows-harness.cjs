@@ -244,7 +244,8 @@ function fakeSupabase(initialTables = {}, { fail } = {}) {
     return client;
 }
 
-function bungalowsHarness({ storage = new Map(), innerWidth = 1200 } = {}) {
+// createClient: Supabase que entrega supabase.createClient() al iniciar la página (initDatabase)
+function bungalowsHarness({ storage = new Map(), innerWidth = 1200, createClient = null } = {}) {
     const html = fs.readFileSync(path.join(ROOT, 'bungalows.html'), 'utf8');
     const { document, byId } = buildDocument(html);
     const dialogs = { alerts: [], confirms: [], confirmAnswer: true };
@@ -269,7 +270,7 @@ function bungalowsHarness({ storage = new Map(), innerWidth = 1200 } = {}) {
         prompt: () => null,
         setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
         FullCalendar: { Calendar: class { constructor(el, options) { this.options = options; } render() {} refetchEvents() {} getDate() { return new Date(); } updateSize() {} } },
-        supabase: { createClient: () => null }
+        supabase: { createClient: (...args) => (createClient ? createClient(...args) : null) }
     });
 
     const source = fs.readFileSync(path.join(ROOT, 'bungalows.js'), 'utf8');
@@ -280,6 +281,9 @@ this.api = {
     setCloud(client) { dbMode = 'supabase'; supabaseClient = client; },
     get editState() { return editState; },
     get isTotalManuallyEdited() { return isTotalManuallyEdited; },
+    get dbMode() { return dbMode; },
+    get calendar() { return calendar; },
+    initDatabase, initCalendar,
     setupEventListeners, openBookingModal, openBookingEditModal, handleSaveBooking, handleDeleteBooking,
     runDynamicCalculations, getBookingDateError, getDailyIncomeShare, updateDashboardStats,
     consolidateBookingRows, getExtraHoursAmount, parseServiceNotes, toggleSidebarHandler,

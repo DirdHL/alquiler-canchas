@@ -21,6 +21,9 @@ let currentBungalowTab = 'all'; // Pestaña activa: '1'..'6' o 'all'
 let editState = null; // Reserva en edición: { id, groupIds } (null si es una reserva nueva)
 let isSavingBooking = false; // Evita guardar o eliminar dos veces con doble clic
 let fetchBookingsSeq = 0; // Descarta respuestas viejas cuando se cruzan dos descargas
+let cloudBookingsLoaded = false; // true cuando ya se descargaron las reservas de la nube al menos una vez
+let cloudOffline = false; // true mientras la nube no responde (señal débil / sin internet)
+let formStay = null; // Fechas del formulario la última vez que se fijaron: { checkIn, checkOut }
 
 // Utility to format Date object to YYYY-MM-DD local date string
 function getLocalDateString(date = new Date()) {
@@ -72,6 +75,29 @@ function addDaysToDateString(dateStr, days) {
     const d = new Date(dateStr + 'T00:00:00');
     d.setDate(d.getDate() + days);
     return getLocalDateString(d);
+}
+
+function daysBetween(fromStr, toStr) {
+    return Math.round((new Date(toStr + 'T00:00:00') - new Date(fromStr + 'T00:00:00')) / 86400000);
+}
+
+// ----------------------------------------------------
+// Fechas del formulario: al cambiar el ingreso o el turno no se pierde la fecha de salida.
+// Antes la salida volvía SIEMPRE al día siguiente del ingreso, y una reserva de varias noches
+// quedaba guardada con otra fecha de salida sin que la asesora lo notara.
+// ----------------------------------------------------
+function rememberFormStay() {
+    formStay = {
+        checkIn: document.getElementById('bookingCheckIn').value,
+        checkOut: document.getElementById('bookingCheckOut').value
+    };
+}
+
+// Noches que tenía la estadía antes de cambiar el ingreso (1 si no se sabe con certeza)
+function getFormStayNights() {
+    const checkOut = document.getElementById('bookingCheckOut').value;
+    if (!formStay || !formStay.checkIn || formStay.checkOut !== checkOut || !(checkOut > formStay.checkIn)) return 1;
+    return Math.max(1, daysBetween(formStay.checkIn, checkOut));
 }
 
 // ----------------------------------------------------
@@ -452,14 +478,16 @@ function setupEventListeners() {
                 checkOutInput.disabled = true;
             }
         } else {
-            // Día y Noche, Horario Extendido y 9am a 12pm: check-out default al día siguiente
             checkOutInput.disabled = false;
             if (checkIn) {
-                const checkInDate = new Date(checkIn + 'T00:00:00');
-                checkInDate.setDate(checkInDate.getDate() + 1);
-                checkOutInput.value = getLocalDateString(checkInDate);
+                // 9am a 12pm siempre sale al día siguiente. En Día y Noche y Horario Extendido
+                // se respeta la salida elegida mientras siga siendo posterior al ingreso.
+                if (horario === '9am a 12pm' || !(checkOutInput.value > checkIn)) {
+                    checkOutInput.value = addDaysToDateString(checkIn, 1);
+                }
             }
         }
+        rememberFormStay();
         runDynamicCalculations();
     });
 
@@ -474,13 +502,17 @@ function setupEventListeners() {
                 checkOutInput.value = checkIn;
                 checkOutInput.disabled = true;
             } else {
-                const checkInDate = new Date(checkIn + 'T00:00:00');
-                checkInDate.setDate(checkInDate.getDate() + 1);
-                checkOutInput.value = getLocalDateString(checkInDate);
+                // La salida se mueve junto con el ingreso conservando las noches de la estadía
+                const nights = horario === '9am a 12pm' ? 1 : getFormStayNights();
+                checkOutInput.value = addDaysToDateString(checkIn, nights);
             }
         }
+        rememberFormStay();
         runDynamicCalculations();
     });
+
+    // La asesora eligió la salida: se recuerda para conservar las noches si luego cambia el ingreso
+    document.getElementById('bookingCheckOut').addEventListener('change', rememberFormStay);
 
     // Split Payment visibility
     document.getElementById('bookingPaymentType').addEventListener('change', (e) => {
@@ -971,6 +1003,7 @@ function openBookingModal(dateStr = null) {
     // Prepopulate operator dynamically
     populateAsesoresDropdown(activeOperator);
 
+    rememberFormStay();
     runDynamicCalculations();
     openModal('modalBooking');
 }
@@ -1053,6 +1086,7 @@ function openBookingEditModal(booking) {
     // Bungalows, ocupación, horas extra y montos guardados (total, adelanto, pago dividido)
     loadBookingRowsIntoForm(group);
 
+    rememberFormStay();
     runDynamicCalculations();
     openModal('modalBooking');
 }
@@ -1445,52 +1479,105 @@ async function initDatabase() {
     const url = localStorage.getItem('canchapro_supabase_url') || localStorage.getItem('canchapro_supabase_url_poli');
     const key = localStorage.getItem('canchapro_supabase_key') || localStorage.getItem('canchapro_supabase_key_poli');
 
+    supabaseClient = null;
     if (url && key) {
         try {
             supabaseClient = supabase.createClient(url, key);
-
-            // Directly test query on reservas_bungalows table1
-            const { data, error } = await supabaseClient.from('reservas_bungalows').select('id').limit(1);
-
-            if (!error) {
-                dbMode = 'supabase';
-
-                const statusDot = document.getElementById('statusDot');
-                if (statusDot) statusDot.className = 'status-dot connected';
-                const statusText = document.getElementById('statusText');
-                if (statusText) statusText.textContent = 'Conectado a la Nube (Supabase)';
-                const statusDesc = document.getElementById('statusDesc');
-                if (statusDesc) statusDesc.textContent = 'Las reservas de Bungalows se sincronizan automáticamente en tiempo real.';
-
-                // Fetch active advisors list
-                await fetchAdvisors();
-                await fetchMediosContacto();
-                await fetchVinoInventory();
-
-                setupRealtimeListener();
-                setupInventoryRealtime();
-                return;
-            } else {
-                console.warn("Tabla 'reservas_bungalows' no accesible o error Supabase:", error.message);
-            }
         } catch (e) {
             console.error("Fallo al inicializar Supabase client:", e);
         }
     }
 
-    // Local fallback status
+    if (supabaseClient) {
+        // Con credenciales se trabaja SIEMPRE contra la nube (como en las demás sedes).
+        // Antes, si esta primera consulta fallaba (p. ej. señal débil del celular al abrir la página),
+        // la página pasaba en silencio al modo local y las reservas se guardaban SOLO en ese celular.
+        // Ahora, si la nube no responde, se muestra el aviso y al guardar sale el error.
+        dbMode = 'supabase';
+        let error = null;
+        try {
+            ({ error } = await supabaseClient.from('reservas_bungalows').select('id').limit(1));
+        } catch (e) {
+            error = e;
+        }
+        if (error) {
+            console.warn("Tabla 'reservas_bungalows' no accesible o error Supabase:", error.message || error);
+            setConnectionStatus('offline', error);
+            // Sin conexión no se espera a las listas (si fallan usan su respaldo local) para no demorar
+            // el calendario; cuando vuelve la conexión se recargan solas (refreshCloudListsAfterReconnect)
+            fetchAdvisors();
+            fetchMediosContacto();
+            fetchVinoInventory();
+        } else {
+            setConnectionStatus('connected');
+            // Fetch active advisors list
+            await fetchAdvisors();
+            await fetchMediosContacto();
+            await fetchVinoInventory();
+            setupInventoryRealtime();
+        }
+
+        setupRealtimeListener();
+        return;
+    }
+
+    // Sin credenciales: modo local (solo este navegador)
     dbMode = 'local';
-    const statusDot = document.getElementById('statusDot');
-    if (statusDot) statusDot.className = 'status-dot disconnected';
-    const statusText = document.getElementById('statusText');
-    if (statusText) statusText.textContent = 'Modo Local (Sin Conexión)';
-    const statusDesc = document.getElementById('statusDesc');
-    if (statusDesc) statusDesc.textContent = 'Los datos se guardan en este navegador. Configura la base de datos para compartir con otros asesores.';
+    setConnectionStatus('local');
 
     // Fetch active advisors list
     fetchAdvisors();
     fetchMediosContacto();
     fetchVinoInventory();
+}
+
+// Error de red (sin internet, señal débil, petición cortada) y no de la base de datos
+function isNetworkError(err) {
+    const text = String((err && (err.message || err.details)) || err || '');
+    return /failed to fetch|networkerror|network request failed|load failed|fetch failed|internet|timed? ?out|aborted/i.test(text);
+}
+
+// Estado de la conexión: en el menú lateral y, si hay un problema, en un aviso arriba de la página
+// (en el celular el menú lateral está oculto y la asesora no veía que estaba sin conexión).
+// state: 'connected' | 'offline' (hay credenciales pero la nube no responde) | 'local' (sin credenciales)
+function setConnectionStatus(state, error = null) {
+    cloudOffline = state === 'offline';
+    const texts = {
+        connected: {
+            status: 'Conectado a la Nube (Supabase)',
+            desc: 'Las reservas de Bungalows se sincronizan automáticamente en tiempo real.'
+        },
+        offline: {
+            status: 'Sin conexión con la nube',
+            desc: 'No se pudo conectar con la base de datos. Mientras tanto las reservas no se pueden guardar. Se reintenta cada 15 segundos.',
+            title: '⚠️ Sin conexión con la nube',
+            alert: isNetworkError(error)
+                ? 'No hay internet o la señal es muy débil. Mientras veas este aviso <strong>las reservas NO se pueden guardar</strong> y el calendario puede no estar al día. Se reintenta solo cada 15 segundos.'
+                : `No se pudo leer la tabla de reservas (${escapeHTML((error && error.message) || String(error || ''))}). Mientras veas este aviso <strong>las reservas NO se pueden guardar</strong>. Revisa las credenciales en Menú → Ingresar Credenciales.`
+        },
+        local: {
+            status: 'Modo Local (Sin Conexión)',
+            desc: 'Los datos se guardan en este navegador. Configura la base de datos para compartir con otros asesores.',
+            title: '⚠️ Este dispositivo no está conectado a la nube',
+            alert: 'Las reservas que registres aquí se guardan <strong>solo en este dispositivo</strong> y los demás asesores no las verán. Conéctalo en Menú → Ingresar Credenciales.'
+        }
+    }[state];
+
+    const statusDot = document.getElementById('statusDot');
+    if (statusDot) statusDot.className = `status-dot ${state === 'connected' ? 'connected' : 'disconnected'}`;
+    const statusText = document.getElementById('statusText');
+    if (statusText) statusText.textContent = texts.status;
+    const statusDesc = document.getElementById('statusDesc');
+    if (statusDesc) statusDesc.textContent = texts.desc;
+
+    const alertEl = document.getElementById('connectionAlert');
+    if (alertEl) {
+        alertEl.style.display = texts.alert ? 'flex' : 'none';
+        const titleEl = document.getElementById('connectionAlertTitle');
+        if (titleEl) titleEl.textContent = texts.title || '';
+        const textEl = document.getElementById('connectionAlertText');
+        if (textEl) textEl.innerHTML = texts.alert || '';
+    }
 }
 
 async function checkSupabaseReachable(url) {
@@ -1575,6 +1662,7 @@ async function fetchBookings() {
         } catch (err) {
             // Falla temporal de red: se conservan las reservas que ya estaban en pantalla
             console.error("Fallo al obtener reservas de Supabase, se mantienen los datos actuales:", err);
+            if (seq === fetchBookingsSeq) setConnectionStatus('offline', err);
             return;
         }
     } else {
@@ -1583,6 +1671,15 @@ async function fetchBookings() {
 
     // Si mientras tanto empezó otra descarga más reciente, esta respuesta ya está vieja
     if (seq !== fetchBookingsSeq) return;
+
+    if (dbMode === 'supabase') {
+        cloudBookingsLoaded = true;
+        if (cloudOffline) {
+            // Volvió la conexión: se quita el aviso y se recargan asesores, medios y vino
+            setConnectionStatus('connected');
+            refreshCloudListsAfterReconnect();
+        }
+    }
 
     const changed = JSON.stringify(nextBookings) !== JSON.stringify(bookings);
     bookings = nextBookings;
@@ -1597,6 +1694,17 @@ async function fetchBookings() {
     updateAvailabilityGrid();
     updateDashboardStats();
     updateAvailabilityChecker();
+}
+
+async function refreshCloudListsAfterReconnect() {
+    try {
+        await fetchAdvisors();
+        await fetchMediosContacto();
+        await fetchVinoInventory();
+        setupInventoryRealtime();
+    } catch (err) {
+        console.warn('No se pudieron recargar las listas al reconectar:', err);
+    }
 }
 
 function readLocalBookings() {
@@ -1738,6 +1846,15 @@ async function saveBookingFromForm() {
     const dniValue = formatClientDocument(clientDoc.tipo, clientDoc.numero);
 
     const extraHours = parseInt(document.getElementById('bookingHorasExtras').value) || 0;
+
+    // En la nube: si las reservas aún no se pudieron descargar (p. ej. señal débil al abrir la página)
+    // se intenta ahora; sin ellas no se puede revisar si el bungalow está libre.
+    if (dbMode === 'supabase' && supabaseClient && !cloudBookingsLoaded) {
+        await fetchBookings();
+        if (!cloudBookingsLoaded) {
+            return showError('⚠️ <strong>No hay conexión con la nube.</strong> La reserva <strong>NO</strong> se guardó porque no se pudo revisar si el bungalow está libre. Revisa tu señal o internet y vuelve a tocar «Guardar Reserva».');
+        }
+    }
 
     // Choques con otras reservas o bloqueos (se ignoran solo las filas que se están editando)
     const excludeIds = targetRows.map(b => b.id);
@@ -1897,7 +2014,11 @@ async function saveBookingFromForm() {
             }
         } catch (err) {
             console.error("Error al guardar en Supabase:", err);
-            showError('Error al sincronizar con el servidor: ' + escapeHTML(err.message || String(err)) +
+            const networkError = isNetworkError(err);
+            if (networkError) setConnectionStatus('offline', err);
+            showError((networkError
+                ? '⚠️ <strong>No se pudo guardar: no hay internet o la señal es muy débil.</strong> Revisa tu conexión y vuelve a tocar «Guardar Reserva».'
+                : 'Error al sincronizar con el servidor: ' + escapeHTML(err.message || String(err))) +
                 (stepsDone > 0 ? '<br>⚠️ Una parte de los cambios sí se guardó: revisa esta reserva en el calendario antes de volver a intentarlo.' : ''));
             if (stepsDone > 0) await fetchBookings();
             return;
@@ -2403,8 +2524,12 @@ function initCalendar() {
             if (startStr !== endStr) {
                 document.getElementById('bookingHorario').value = 'Día y Noche';
                 document.getElementById('bookingCheckOut').disabled = false;
-                document.getElementById('bookingCheckOut').value = info.endStr; // Exclusive end date works as check-out day
+                // La salida es el último día marcado: el calendario pinta cada reserva del ingreso a la
+                // salida inclusive, así la reserva queda exactamente en los días seleccionados.
+                // (Antes se usaba el fin exclusivo de FullCalendar y la reserva salía un día más larga.)
+                document.getElementById('bookingCheckOut').value = endStr;
             }
+            rememberFormStay();
             runDynamicCalculations();
         },
         eventClick: function (info) {
@@ -3039,6 +3164,7 @@ window.quickBookFromChecker = function (bNum, inStr, outStr, horario) {
 
     updateNinosLimit();
     updatePersonasLimit();
+    rememberFormStay();
     runDynamicCalculations();
 };
 

@@ -494,3 +494,168 @@ test('con DNI se guarda igual que antes y el RUC exige 11 dígitos', async () =>
     assert.equal(savedRows(h2).length, 0, 'un RUC incompleto no se guarda');
     assert.match(h2.el('bookingError').innerHTML || h2.el('bookingError').textContent, /11 dígitos/);
 });
+
+// ----------------------------------------------------------------------------
+// Reserva hecha en el celular que "no se guardó" y reserva que "se movió de fecha"
+// ----------------------------------------------------------------------------
+const cloudStorage = () => new Map([
+    ['canchapro_supabase_url', 'https://demo.supabase.co'],
+    ['canchapro_supabase_key', 'anon'],
+    ['canchapro_user_name', 'Vendedora']
+]);
+
+test('con señal débil al abrir la página la reserva no queda guardada solo en el celular', async () => {
+    let offline = true;
+    const db = fakeSupabase({ reservas_bungalows: [row('existente', 1)] }, {
+        fail: () => offline ? { message: 'TypeError: Failed to fetch' } : null
+    });
+    const h = bungalowsHarness({ storage: cloudStorage(), createClient: () => db });
+    await h.api.initDatabase();
+
+    // Antes pasaba en silencio a "modo local"; ahora sigue en la nube y lo avisa arriba de la página
+    assert.equal(h.api.dbMode, 'supabase');
+    assert.equal(h.el('connectionAlert').style.display, 'flex');
+    assert.match(h.el('connectionAlertText').innerHTML, /NO se pueden guardar/);
+
+    // Sin señal: no se guarda en ningún lado, la asesora ve el motivo y el formulario sigue abierto
+    fillNewBooking(h, { bungalows: [2] });
+    await h.submit();
+    assert.match(h.el('bookingError').innerHTML, /No hay conexión con la nube/);
+    assert.equal(h.el('modalBooking').classList.contains('active'), true);
+    assert.equal(h.storage.get('canchapro_reservas_bungalows'), undefined, 'nada guardado solo en este celular');
+    assert.equal(db.tables.reservas_bungalows.length, 1);
+
+    // Vuelve la señal: al tocar Guardar otra vez se descargan las reservas, se revisan choques y se guarda en la nube
+    offline = false;
+    await h.submit();
+    assert.deepEqual(db.tables.reservas_bungalows.map(r => r.nombre_cliente), ['Ana Pérez', 'Cliente Nuevo']);
+    assert.equal(h.el('connectionAlert').style.display, 'none');
+    assert.equal(h.el('modalBooking').classList.contains('active'), false);
+});
+
+test('sin conexión la página no se queda esperando las listas (asesores, medios, vino) para mostrar el calendario', { timeout: 2000 }, async () => {
+    const db = fakeSupabase({ reservas_bungalows: [] }, {
+        fail: q => q.table === 'reservas_bungalows' ? { message: 'TypeError: Failed to fetch' } : null
+    });
+    db.delayFor = q => q.table !== 'reservas_bungalows' ? new Promise(() => {}) : null; // señal que se cuelga
+    const h = bungalowsHarness({ storage: cloudStorage(), createClient: () => db });
+    await h.api.initDatabase();
+    assert.equal(h.api.dbMode, 'supabase');
+    assert.equal(h.el('connectionAlert').style.display, 'flex');
+});
+
+test('con señal débil al abrir la página igual se detecta el choque con una reserva de la nube', async () => {
+    let offline = true;
+    const db = fakeSupabase({ reservas_bungalows: [row('existente', 1)] }, {
+        fail: () => offline ? { message: 'TypeError: Load failed' } : null
+    });
+    const h = bungalowsHarness({ storage: cloudStorage(), createClient: () => db });
+    await h.api.initDatabase();
+    assert.equal(h.api.bookings.length, 0, 'todavía no se pudo descargar nada');
+
+    offline = false;
+    fillNewBooking(h, { bungalows: [1] }); // B1 ya está ocupado en la nube ese día
+    await h.submit();
+    assert.match(h.el('bookingError').innerHTML, /Conflicto de Reserva/);
+    assert.equal(db.tables.reservas_bungalows.length, 1);
+});
+
+test('si se corta internet justo al guardar, se avisa claramente que no se guardó', async () => {
+    let offline = false;
+    const db = fakeSupabase({ reservas_bungalows: [] }, {
+        fail: () => offline ? { message: 'TypeError: Failed to fetch' } : null
+    });
+    const h = bungalowsHarness();
+    h.api.setCloud(db);
+    await h.api.fetchBookings();
+
+    fillNewBooking(h, { bungalows: [3] });
+    offline = true;
+    await h.submit();
+    assert.match(h.el('bookingError').innerHTML, /No se pudo guardar: no hay internet/);
+    assert.equal(h.el('connectionAlert').style.display, 'flex');
+    assert.equal(db.tables.reservas_bungalows.length, 0);
+});
+
+test('sin credenciales se avisa en la página que las reservas quedan solo en este dispositivo', async () => {
+    const h = bungalowsHarness();
+    await h.api.initDatabase();
+    assert.equal(h.api.dbMode, 'local');
+    assert.equal(h.el('connectionAlert').style.display, 'flex');
+    assert.match(h.el('connectionAlertText').innerHTML, /solo en este dispositivo/);
+});
+
+test('cambiar el turno no mueve la fecha de salida que ya eligió la asesora (también al editar)', async () => {
+    const h = bungalowsHarness();
+    h.api.openBookingModal('2026-12-14'); // lunes
+    h.change('bookingCheckOut', '2026-12-16');
+    h.change('bookingHorario', 'Horario Extendido');
+    assert.equal(h.el('bookingCheckOut').value, '2026-12-16', 'antes volvía al día siguiente (15)');
+
+    // Full Day sale el mismo día y 9am a 12pm siempre al día siguiente
+    h.change('bookingHorario', 'Full Day');
+    assert.equal(h.el('bookingCheckOut').value, '2026-12-14');
+    h.change('bookingHorario', 'Día y Noche');
+    assert.equal(h.el('bookingCheckOut').value, '2026-12-15', 'al dejar Full Day vuelve a 1 noche');
+    h.change('bookingCheckOut', '2026-12-17');
+    h.change('bookingHorario', '9am a 12pm');
+    assert.equal(h.el('bookingCheckOut').value, '2026-12-15');
+
+    // Editar una reserva de 3 noches y solo cambiar el turno: se guarda con la misma salida
+    const original = row('r1', 2, { fecha_ingreso: '2026-12-14', fecha_salida: '2026-12-17' });
+    const h2 = withLocalRows([original]);
+    h2.api.openBookingEditModal(original);
+    h2.change('bookingHorario', 'Horario Extendido');
+    assert.equal(h2.el('bookingCheckOut').value, '2026-12-17');
+    await h2.submit();
+    const [saved] = savedRows(h2);
+    assert.equal(saved.fecha_ingreso, '2026-12-14');
+    assert.equal(saved.fecha_salida, '2026-12-17');
+    assert.equal(saved.horario, 'Horario Extendido');
+});
+
+test('al cambiar la fecha de ingreso la salida se mueve con ella y conserva las noches', () => {
+    const h = bungalowsHarness();
+    h.api.openBookingModal('2026-12-12');
+    assert.equal(h.el('bookingCheckOut').value, '2026-12-13', 'por defecto 1 noche');
+    h.change('bookingCheckIn', '2026-12-18');
+    assert.equal(h.el('bookingCheckOut').value, '2026-12-19');
+
+    h.change('bookingCheckOut', '2026-12-21'); // 3 noches
+    h.change('bookingCheckIn', '2026-12-17');
+    assert.equal(h.el('bookingCheckOut').value, '2026-12-20', 'antes quedaba en 1 noche (18)');
+
+    // Mover una reserva existente de 3 noches a otra semana
+    const original = row('r1', 2, { fecha_ingreso: '2026-12-14', fecha_salida: '2026-12-17' });
+    const h2 = withLocalRows([original]);
+    h2.api.openBookingEditModal(original);
+    h2.change('bookingCheckIn', '2026-12-21');
+    assert.equal(h2.el('bookingCheckOut').value, '2026-12-24');
+
+    // Full Day sale el mismo día; 9am a 12pm, al día siguiente
+    h.change('bookingHorario', 'Full Day');
+    h.change('bookingCheckIn', '2026-12-22');
+    assert.equal(h.el('bookingCheckOut').value, '2026-12-22');
+    h.change('bookingHorario', '9am a 12pm');
+    h.change('bookingCheckIn', '2026-12-28');
+    assert.equal(h.el('bookingCheckOut').value, '2026-12-29');
+});
+
+test('al seleccionar días en el calendario la reserva ocupa exactamente esos días', () => {
+    const h = bungalowsHarness();
+    h.api.initCalendar();
+    const select = h.api.calendar.options.select;
+    // FullCalendar entrega el fin exclusivo: celdas 12 y 13 de diciembre => end = 14
+    select({ startStr: '2026-12-12', endStr: '2026-12-14', start: new Date(2026, 11, 12), end: new Date(2026, 11, 14) });
+    assert.equal(h.el('bookingCheckIn').value, '2026-12-12');
+    assert.equal(h.el('bookingCheckOut').value, '2026-12-13', 'antes salía el 14 (un día más)');
+
+    // Un solo día: 1 noche (sale al día siguiente)
+    select({ startStr: '2026-12-20', endStr: '2026-12-21', start: new Date(2026, 11, 20), end: new Date(2026, 11, 21) });
+    assert.equal(h.el('bookingCheckIn').value, '2026-12-20');
+    assert.equal(h.el('bookingCheckOut').value, '2026-12-21');
+
+    // Tres días marcados (21, 22 y 23): 2 noches
+    select({ startStr: '2026-12-21', endStr: '2026-12-24', start: new Date(2026, 11, 21), end: new Date(2026, 11, 24) });
+    assert.equal(h.el('bookingCheckOut').value, '2026-12-23');
+});

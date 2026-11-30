@@ -190,6 +190,17 @@
                 </button>
             </div>
 
+            <!-- Aviso de conexión: visible también en el celular (el estado del menú lateral no se ve ahí) -->
+            <div id="connectionAlert" class="advisors-update-alert connection-alert" role="alert" style="display: none;">
+                <div class="alert-icon-box">
+                    <i data-lucide="wifi-off"></i>
+                </div>
+                <div class="alert-content-box">
+                    <div class="alert-headline" id="connectionAlertTitle">⚠️ Sin conexión con la nube</div>
+                    <p class="alert-text" id="connectionAlertText"></p>
+                </div>
+            </div>
+
             <header class="app-header">
                 <div class="header-left">
                     <button class="btn btn-secondary btn-menu" id="btnToggleSidebar"
