@@ -422,7 +422,7 @@ function renderBookingItems(categoryValue = '', selectedValues = []) {
             { value: 'Carrito Snacks|Agua cielo kids', text: 'Agua cielo kids' }
         ],
         'Magia del rebote': [
-            { value: 'Magia del rebote|INFLABLE FUNCITY', text: 'INFLABLE FUNCITY' },
+            { value: 'Magia del rebote|Inflable Funcity', text: 'Inflable Funcity' },
             { value: 'Magia del rebote|Cuatruple Resbalin', text: 'Cuatruple Resbalin' },
             { value: 'Magia del rebote|Escalando', text: 'Escalando' },
             { value: 'Magia del rebote|Triple Resbalin', text: 'Triple Resbalin' },
@@ -1343,6 +1343,12 @@ async function fetchBookings() {
             }
         }
     }
+    // Reservas antiguas guardadas con el nombre en mayúsculas
+    bookings.forEach(b => {
+        if (b.item && b.item.startsWith('INFLABLE FUNCITY')) {
+            b.item = 'Inflable Funcity' + b.item.slice('INFLABLE FUNCITY'.length);
+        }
+    });
     populateCalendarFilters();
     renderCalendarEvents();
 }
@@ -1630,7 +1636,7 @@ function loadStatsDashboard() {
             'Mini choripan', 'Wafles', 'Chicha morada', 'Inca Kola 300 ml', 'Coca Cola 300 ml', 'Fanta 300 ml', 'Agua cielo kids'
         ],
         'Magia del rebote': [
-            'INFLABLE FUNCITY', 'Cuatruple Resbalin', 'Escalando', 'Triple Resbalin', 'Pista de Obstaculos',
+            'Inflable Funcity', 'Cuatruple Resbalin', 'Escalando', 'Triple Resbalin', 'Pista de Obstaculos',
             'Inflables de destreza', 'Castillo de obstaculos', 'Tobogan Arcohiris', 'Castillo saltarin',
             'Tortuga saltarina', 'Bolikche Bunker', 'Rueda Rueda', 'Campo de Fútbol', 'Bumper Balls'
         ]
