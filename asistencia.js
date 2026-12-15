@@ -2357,6 +2357,55 @@ window.confirmDeleteAttendanceRecord = function (recordId) {
 
 let editingWorkerName = null;
 
+// Each active worker keeps a unique emoji. The variation selector is ignored so
+// "⭐" and "⭐️" count as the same emoji.
+function normalizeWorkerEmoji(value) {
+    return String(value || '').replace(/️/g, '').trim();
+}
+
+// Returns the other worker that already uses this emoji, or null when it is free.
+// While editing, the worker may keep their current emoji even if an older record repeats it.
+function getWorkerEmojiOwner(emoji) {
+    const target = normalizeWorkerEmoji(emoji);
+    if (!target) return null;
+    if (editingWorkerName) {
+        const editingWorker = activeWorkers.find(w => w.name === editingWorkerName);
+        if (editingWorker && normalizeWorkerEmoji(editingWorker.emoji) === target) return null;
+    }
+    return activeWorkers.find(w => w.name !== editingWorkerName && normalizeWorkerEmoji(w.emoji) === target) || null;
+}
+
+function selectWizardEmoji(emoji) {
+    selectedWorkerEmojiInput.value = emoji;
+    emojiPickerGrid.querySelectorAll('.emoji-opt-btn').forEach(b => {
+        b.classList.toggle('selected', b.getAttribute('data-emoji') === emoji);
+    });
+    const name = newWorkerNameInput.value.trim() || 'Nombre';
+    workerPreviewText.textContent = `${emoji || '❔'} ${name}`;
+}
+
+// Greys out the emojis other workers already use and moves the selection off a taken one.
+function refreshEmojiPickerAvailability() {
+    const emojiBtns = Array.from(emojiPickerGrid.querySelectorAll('.emoji-opt-btn'));
+    emojiBtns.forEach(btn => {
+        const owner = getWorkerEmojiOwner(btn.getAttribute('data-emoji'));
+        btn.disabled = !!owner;
+        btn.classList.toggle('taken', !!owner);
+        btn.title = owner ? `Ya lo usa ${owner.name}` : '';
+    });
+    const current = selectedWorkerEmojiInput.value;
+    if (!normalizeWorkerEmoji(current) || getWorkerEmojiOwner(current)) {
+        const freeBtn = emojiBtns.find(btn => !btn.disabled);
+        selectWizardEmoji(freeBtn ? freeBtn.getAttribute('data-emoji') : '');
+    }
+}
+
+function getWizardEmojiError(emoji) {
+    if (!emoji) return 'Ya no quedan emojis libres. Desactiva a un trabajador para liberar el suyo.';
+    const owner = getWorkerEmojiOwner(emoji);
+    return owner ? `El emoji ${emoji} ya lo usa ${owner.name}. Elige otro.` : '';
+}
+
 function setupAddWorkerWizard() {
     // Open Wizard
     if (btnOpenAddWorkerModal) {
@@ -2378,11 +2427,8 @@ function setupAddWorkerWizard() {
     const emojiBtns = emojiPickerGrid.querySelectorAll('.emoji-opt-btn');
     emojiBtns.forEach(btn => {
         btn.addEventListener('click', () => {
-            emojiBtns.forEach(b => b.classList.remove('selected'));
-            btn.classList.add('selected');
-            const emoji = btn.getAttribute('data-emoji');
-            selectedWorkerEmojiInput.value = emoji;
-            updateWorkerPreview();
+            if (btn.disabled) return;
+            selectWizardEmoji(btn.getAttribute('data-emoji'));
         });
     });
 
@@ -2392,7 +2438,7 @@ function setupAddWorkerWizard() {
 
     function updateWorkerPreview() {
         const name = newWorkerNameInput.value.trim() || 'Nombre';
-        const emoji = selectedWorkerEmojiInput.value || '🌸';
+        const emoji = selectedWorkerEmojiInput.value || '❔';
         workerPreviewText.textContent = `${emoji} ${name}`;
     }
 
@@ -2412,6 +2458,14 @@ function setupAddWorkerWizard() {
             return;
         }
 
+        // Check the emoji is not already used by another worker
+        const emojiError = getWizardEmojiError(selectedWorkerEmojiInput.value);
+        if (emojiError) {
+            refreshEmojiPickerAvailability();
+            alert(emojiError);
+            return;
+        }
+
         // Switch to Step 2
         wizardPage1.classList.remove('active');
         wizardPage2.classList.add('active');
@@ -2422,6 +2476,7 @@ function setupAddWorkerWizard() {
 
     // Step 2 -> Step 1
     btnWizardBack2.addEventListener('click', () => {
+        refreshEmojiPickerAvailability();
         wizardPage2.classList.remove('active');
         wizardPage1.classList.add('active');
         stepIndicator2.classList.remove('active');
@@ -2458,7 +2513,12 @@ function setupAddWorkerWizard() {
             alert('Ingresa un nombre nuevo para registrar un colaborador.');
             return;
         }
-        const emoji = selectedWorkerEmojiInput.value || '🌸';
+        const emoji = selectedWorkerEmojiInput.value;
+        const emojiError = getWizardEmojiError(emoji);
+        if (emojiError) {
+            alert(emojiError);
+            return;
+        }
 
         // Extract schedule from wizard inputs
         let newSchedule = {};
@@ -2575,6 +2635,7 @@ function resetWizardForm() {
     const emojiBtns = emojiPickerGrid.querySelectorAll('.emoji-opt-btn');
     emojiBtns.forEach(b => b.classList.remove('selected'));
     if (emojiBtns[0]) emojiBtns[0].classList.add('selected');
+    refreshEmojiPickerAvailability();
 
     // Reset wizard steps
     wizardPage1.classList.add('active');
@@ -2664,6 +2725,7 @@ function setupEditWorkerSchedule() {
             emojiBtns.forEach(b => {
                 b.classList.toggle('selected', b.getAttribute('data-emoji') === selectedWorker.emoji);
             });
+            refreshEmojiPickerAvailability();
 
             // Populate existing schedule
             const currentSched = workerSchedules[selectedWorker.name];
