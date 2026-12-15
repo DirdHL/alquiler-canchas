@@ -44,6 +44,12 @@
                     </div>
                 </div>
                 <div class="header-actions" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                    <!-- Cloud database status / credentials -->
+                    <button class="btn btn-secondary btn-db-status needs-connection" id="btnOpenDbSettings" type="button"
+                        title="Ingresar el link y la contraseña de la base de datos">
+                        <span class="status-dot disconnected" id="dbStatusDot"></span>
+                        <span id="dbStatusLabel">Ingresar a la base de datos</span>
+                    </button>
                     <!-- Direct Button to Add Worker without password -->
                     <button class="btn btn-primary btn-add-worker" id="btnOpenAddWorkerModal"
                         title="Registrar nuevo colaborador con su horario">
@@ -941,6 +947,58 @@
                         style="flex: 1;">Cancelar</button>
                     <button type="button" class="btn btn-primary" id="btnExecuteConfirm"
                         style="flex: 1; background: #ef4444; border-color: #ef4444;">Eliminar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================================================= -->
+        <!-- MODAL: CREDENCIALES DE LA BASE DE DATOS (mismas que Sport Victoria)       -->
+        <!-- ========================================================================= -->
+        <div class="modal-backdrop" id="modalDbSettings" aria-hidden="true" inert>
+            <div class="modal-card modal-sm" style="max-width: 460px;" role="dialog" aria-modal="true" aria-labelledby="dbSettingsTitle" tabindex="-1">
+                <div class="modal-header">
+                    <h3 id="dbSettingsTitle" style="display: flex; align-items: center; gap: 8px; margin: 0; color: var(--primary); font-size: 17px;">
+                        <i data-lucide="database"></i>
+                        Ingresar a la Base de Datos
+                    </h3>
+                    <button class="btn-close" aria-label="Cerrar diálogo" id="btnCloseDbSettings" type="button"><i data-lucide="x"></i></button>
+                </div>
+                <div class="modal-body">
+                    <div class="db-status-card">
+                        <div class="db-status-header">
+                            <span class="status-dot disconnected" id="statusDot"></span>
+                            <strong id="statusText">Modo Local (Sin Conexión)</strong>
+                        </div>
+                        <p id="statusDesc">Los registros se guardan en este navegador.</p>
+                    </div>
+                    <p class="db-settings-intro">
+                        Ingresa el link y la contraseña de la base de datos (pídeselos al administrador).
+                        Son los mismos de Sport Victoria y solo se ingresan una vez en cada celular o computadora.
+                    </p>
+                    <form id="formDbSettings" novalidate>
+                        <div class="form-group">
+                            <label for="dbSettingsUrl">Link de la base de datos *</label>
+                            <div class="input-wrapper">
+                                <i data-lucide="link-2"></i>
+                                <input type="text" id="dbSettingsUrl" inputmode="url" placeholder="https://xxxxxx.supabase.co"
+                                    autocomplete="off" autocapitalize="off" spellcheck="false">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="dbSettingsKey">Contraseña de la base de datos *</label>
+                            <div class="input-wrapper">
+                                <i data-lucide="key-round"></i>
+                                <input type="password" id="dbSettingsKey" placeholder="eyJhbGciOiJIUzI1NiIs..."
+                                    autocomplete="off" autocapitalize="off" spellcheck="false">
+                            </div>
+                        </div>
+                        <p class="db-settings-feedback" id="dbSettingsFeedback" role="status" aria-live="polite"></p>
+                        <div class="modal-actions" style="margin-top: 16px;">
+                            <button type="submit" class="btn btn-primary" id="btnSaveDbSettings" style="width: 100%;">
+                                Conectar ✅
+                            </button>
+                        </div>
+                    </form>
                 </div>
             </div>
         </div>

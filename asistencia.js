@@ -45,6 +45,18 @@ const statusDotEl = document.getElementById('statusDot');
 const statusTextEl = document.getElementById('statusText');
 const statusDescEl = document.getElementById('statusDesc');
 
+// Database credentials (header button + modal)
+const btnOpenDbSettings = document.getElementById('btnOpenDbSettings');
+const dbStatusDot = document.getElementById('dbStatusDot');
+const dbStatusLabel = document.getElementById('dbStatusLabel');
+const modalDbSettings = document.getElementById('modalDbSettings');
+const btnCloseDbSettings = document.getElementById('btnCloseDbSettings');
+const formDbSettings = document.getElementById('formDbSettings');
+const dbSettingsUrlInput = document.getElementById('dbSettingsUrl');
+const dbSettingsKeyInput = document.getElementById('dbSettingsKey');
+const dbSettingsFeedback = document.getElementById('dbSettingsFeedback');
+const btnSaveDbSettings = document.getElementById('btnSaveDbSettings');
+
 const employeeSelect = document.getElementById('employeeSelect');
 const workerScheduleBanner = document.getElementById('workerScheduleBanner');
 const badgeScheduleDay = document.getElementById('badgeScheduleDay');
@@ -603,6 +615,145 @@ function updateConnectionStatus(connected) {
                 : 'Los registros se guardan en este navegador.';
         }
     }
+    if (btnOpenDbSettings && dbStatusDot && dbStatusLabel) {
+        const isLocal = !connected && dbMode !== 'supabase';
+        dbStatusDot.className = 'status-dot ' + (connected ? 'connected' : 'disconnected');
+        dbStatusLabel.textContent = connected ? 'Nube conectada'
+            : isLocal ? 'Ingresar a la base de datos' : 'Nube sin verificar';
+        btnOpenDbSettings.classList.toggle('needs-connection', isLocal);
+    }
+}
+
+// ==========================================================================
+// 2b. DATABASE CREDENTIALS (same localStorage keys as Sport Victoria)
+// ==========================================================================
+
+const DB_CONNECT_TIMEOUT_MS = 15000;
+
+// Accepts what people usually paste: the dashboard link, a link without https,
+// trailing slashes or the REST path. Returns '' when it is not a Supabase project link.
+function normalizeSupabaseUrl(rawUrl) {
+    let url = String(rawUrl || '').replace(/\s+/g, '');
+    if (!url) return '';
+    const dashboard = url.match(/supabase\.com\/dashboard\/project\/([a-z0-9]+)/i);
+    if (dashboard) return `https://${dashboard[1].toLowerCase()}.supabase.co`;
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    url = url.replace(/\/+$/, '').replace(/\/rest\/v1$/i, '');
+    try {
+        const parsed = new URL(url);
+        if (!parsed.hostname.endsWith('.supabase.co')) return '';
+        return `https://${parsed.hostname.toLowerCase()}`;
+    } catch (error) {
+        return '';
+    }
+}
+
+function getSupabaseKeyError(key) {
+    const secretMessage = 'Esa es la clave SECRETA y nunca debe usarse aquí. Pide al administrador la clave pública (anon).';
+    if (!key) return 'Ingresa la contraseña de la base de datos.';
+    if (/^sb_secret_/i.test(key)) return secretMessage;
+    if (/^sb_publishable_/i.test(key)) return '';
+    if (!/^eyJ/.test(key) || key.split('.').length !== 3) {
+        return 'La contraseña no parece correcta: debe empezar con "eyJ...". Cópiala completa otra vez.';
+    }
+    try {
+        const payload = JSON.parse(atob(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+        if (payload.role === 'service_role') return secretMessage;
+    } catch (error) {
+        // An unreadable payload is reported by the connection test instead.
+    }
+    return '';
+}
+
+function describeDbConnectionError(error) {
+    const message = String(error?.message || error || '');
+    const text = `${message} ${error?.code || ''}`;
+    if (/^timeout$/i.test(message)) return 'La conexión tardó demasiado. Revisa tu internet e inténtalo otra vez.';
+    if (/invalid api key|jwt|jws|unauthorized|no api key|PGRST301/i.test(text)) {
+        return 'La contraseña no es correcta. Cópiala completa otra vez o pídela al administrador.';
+    }
+    if (/permission denied|42501/i.test(text)) {
+        return 'Esa contraseña no tiene permiso para ver las asistencias. Pide la correcta al administrador.';
+    }
+    if (/does not exist|schema cache|42P01|PGRST205/i.test(text)) {
+        return 'Esa base de datos no tiene el control de asistencias. Revisa que el link sea el correcto.';
+    }
+    if (/failed to fetch|networkerror|network request failed|load failed/i.test(text)) {
+        return 'No se pudo llegar a la base de datos. Revisa el link y tu conexión a internet.';
+    }
+    return 'No se pudo conectar: ' + message;
+}
+
+function setDbSettingsFeedback(message, type = '') {
+    dbSettingsFeedback.textContent = message;
+    dbSettingsFeedback.className = 'db-settings-feedback' + (type ? ' ' + type : '');
+}
+
+function openDbSettingsModal() {
+    dbSettingsUrlInput.value = localStorage.getItem('canchapro_supabase_url') || '';
+    dbSettingsKeyInput.value = localStorage.getItem('canchapro_supabase_key') || '';
+    setDbSettingsFeedback('');
+    modalDbSettings.classList.add('active');
+}
+
+// Checks the credentials against the attendance tables before saving them, so a
+// wrong link or password never replaces a connection that works.
+async function handleSaveDbSettings(event) {
+    if (event) event.preventDefault();
+    if (btnSaveDbSettings.disabled) return;
+
+    const url = normalizeSupabaseUrl(dbSettingsUrlInput.value);
+    const key = String(dbSettingsKeyInput.value || '').replace(/\s+/g, '');
+    if (!url) {
+        setDbSettingsFeedback('El link no es correcto. Debe ser como: https://xxxxxx.supabase.co', 'error');
+        dbSettingsUrlInput.focus();
+        return;
+    }
+    dbSettingsUrlInput.value = url;
+    const keyError = getSupabaseKeyError(key);
+    if (keyError) {
+        setDbSettingsFeedback(keyError, 'error');
+        dbSettingsKeyInput.focus();
+        return;
+    }
+    if (!window.supabase?.createClient) {
+        setDbSettingsFeedback('No cargó la librería de conexión. Revisa tu internet y recarga la página.', 'error');
+        return;
+    }
+
+    btnSaveDbSettings.disabled = true;
+    setDbSettingsFeedback('Conectando con la base de datos...');
+    let timeoutId = null;
+    try {
+        const testClient = window.supabase.createClient(url, key, { auth: { persistSession: false } });
+        const query = testClient.from('personal_asistencia_v2').select('name').limit(1);
+        const timeout = new Promise((_, reject) => {
+            timeoutId = setTimeout(() => reject(new Error('timeout')), DB_CONNECT_TIMEOUT_MS);
+        });
+        const { error } = await Promise.race([query, timeout]);
+        if (error) throw error;
+
+        localStorage.setItem('canchapro_supabase_url', url);
+        localStorage.setItem('canchapro_supabase_key', key);
+        setDbSettingsFeedback('¡Conectado! Cargando la información...', 'success');
+        // Reload so every list, cache and live subscription starts from the cloud data.
+        setTimeout(() => window.location.reload(), 900);
+    } catch (error) {
+        console.warn('No se pudo validar la base de datos:', error);
+        setDbSettingsFeedback(describeDbConnectionError(error), 'error');
+        btnSaveDbSettings.disabled = false;
+    } finally {
+        clearTimeout(timeoutId);
+    }
+}
+
+function setupDbSettingsModal() {
+    if (!btnOpenDbSettings || !modalDbSettings || !formDbSettings) return;
+    btnOpenDbSettings.addEventListener('click', openDbSettingsModal);
+    if (btnCloseDbSettings) {
+        btnCloseDbSettings.addEventListener('click', () => modalDbSettings.classList.remove('active'));
+    }
+    formDbSettings.addEventListener('submit', handleSaveDbSettings);
 }
 
 function setupRealtimeSubscription() {
@@ -3692,6 +3843,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setupForgottenExtraModal();
     setupConfirmModal();
     setupExcelExport();
+    setupDbSettingsModal();
 
     // 5. Connect Database & Load Data
     initDatabase();

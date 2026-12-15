@@ -337,6 +337,80 @@ body {
     letter-spacing: 0.2px;
 }
 
+/* Cloud database status button (header) */
+.btn-db-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    font-size: 13px;
+}
+
+.btn-db-status.needs-connection {
+    background: linear-gradient(135deg, #f59e0b, #d97706) !important;
+    border-color: #d97706 !important;
+    color: #ffffff !important;
+    font-weight: 700;
+    animation: db-attention-pulse 2s infinite;
+}
+
+.btn-db-status.needs-connection .status-dot {
+    background: #ffffff;
+    box-shadow: none;
+}
+
+@keyframes db-attention-pulse {
+    0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.6); }
+    70% { box-shadow: 0 0 0 8px rgba(245, 158, 11, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+}
+
+/* Database credentials modal */
+.db-status-card {
+    background: #fff5f8;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    margin-bottom: 14px;
+}
+
+.db-status-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.db-status-card p {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.4;
+}
+
+.db-settings-intro {
+    margin: 0 0 14px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+}
+
+.db-settings-feedback {
+    margin: 4px 0 0;
+    min-height: 18px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.db-settings-feedback.success {
+    color: #059669;
+}
+
+.db-settings-feedback.error {
+    color: #dc2626;
+}
+
 /* Attendance Layout: Grid of Punch Clock + Collapsible Stats */
 .attendance-layout {
     display: grid;
@@ -1595,6 +1669,10 @@ body {
 }
 
 @media (max-width: 600px) {
+    .app-header {
+        flex-wrap: wrap;
+    }
+
     .live-time-display .time {
         font-size: 40px;
     }
