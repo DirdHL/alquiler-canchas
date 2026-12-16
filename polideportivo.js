@@ -5896,6 +5896,3 @@ window.toggleClientDetails = function (detailId) {
         detailRow.style.display = isVisible ? 'none' : 'table-row';
     }
 };
-
-
-

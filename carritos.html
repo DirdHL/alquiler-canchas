@@ -11,8 +11,8 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Outfit:wght@300;400;500;600;700&display=swap"
         rel="stylesheet">
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Lucide Icons: versión fija a propósito (con @latest, un cambio de la librería puede romper el sistema sin aviso) -->
+    <script src="https://unpkg.com/lucide@1.93.0/dist/umd/lucide.min.js"></script>
     <!-- FullCalendar CSS & JS -->
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/locales/es.global.min.js"></script>
@@ -21,8 +21,8 @@
     <!-- ExcelJS CDN -->
     <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="carritos.css">
+    <link rel="stylesheet" href="style.css?v=202612160904">
+    <link rel="stylesheet" href="carritos.css?v=202612160904">
 </head>
 
 <body>
@@ -853,9 +853,10 @@ ALTER PUBLICATION supabase_realtime ADD TABLE reservas_carritos;
     </div>
 
     <!-- Script triggers and main logic -->
-    <script src="documento-cliente.js"></script>
-    <script src="carritos.js"></script>
-    <script src="medios-contacto.js"></script>
+    <script src="documento-cliente.js?v=202612160904"></script>
+    <script src="carritos.js?v=202612160904"></script>
+    <script src="medios-contacto.js?v=202612160904"></script>
+    <script src="aviso-nube.js?v=202612160904"></script>
 </body>
 
 </html>

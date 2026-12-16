@@ -11,15 +11,15 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Outfit:wght@300;400;500;600;700;800&display=swap"
         rel="stylesheet">
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Lucide Icons: versión fija a propósito (con @latest, un cambio de la librería puede romper el sistema sin aviso) -->
+    <script src="https://unpkg.com/lucide@1.93.0/dist/umd/lucide.min.js"></script>
     <!-- Supabase JS CDN -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- ExcelJS CDN -->
     <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="asistencia.css">
+    <link rel="stylesheet" href="style.css?v=202612160904">
+    <link rel="stylesheet" href="asistencia.css?v=202612160904">
 </head>
 
 <body>
@@ -769,6 +769,11 @@
                                     <option value="Falta">Inasistencia / Falta injustificada</option>
                                 </select>
                             </div>
+                            <small id="adminFeriadoHelp"
+                                style="color: #6b21a8; margin-top: 4px; display: block; font-size: 11.5px;">
+                                Ese día nadie tiene falta. A cada trabajador se le abonan las horas de su turno de ese
+                                día; si alguien viene a trabajar, sus horas cuentan como extras.
+                            </small>
                         </div>
 
                         <div class="form-group" id="adminEmployeeSelectGroup" style="display: none;">
@@ -789,7 +794,7 @@
                             </div>
                         </div>
 
-                        <div class="form-group">
+                        <div class="form-group" id="adminRegisterHoursGroup">
                             <label for="adminRegisterHours">Horas Justificadas a Abonar *</label>
                             <div style="display: flex; gap: 10px; align-items: center;">
                                 <div class="input-wrapper" style="flex: 1; margin: 0;">
@@ -1059,7 +1064,8 @@
     </div>
 
         <!-- Main Javascript Logic -->
-        <script src="asistencia.js"></script>
+        <script src="asistencia.js?v=202612160904"></script>
+        <script src="aviso-nube.js?v=202612160904"></script>
 </body>
 
 </html>

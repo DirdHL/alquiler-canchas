@@ -147,6 +147,8 @@ const adminRegisterDate = document.getElementById('adminRegisterDate');
 const adminRegisterHours = document.getElementById('adminRegisterHours');
 const adminRegisterMinutes = document.getElementById('adminRegisterMinutes');
 const adminRegisterNotes = document.getElementById('adminRegisterNotes');
+const adminRegisterHoursGroup = document.getElementById('adminRegisterHoursGroup');
+const adminFeriadoHelp = document.getElementById('adminFeriadoHelp');
 
 // Manual Regularization Modal Elements
 const modalManualPunch = document.getElementById('modalManualPunch');
@@ -1210,6 +1212,7 @@ function renderTeamLiveStatus() {
     const todayStr = getTodayDateString();
     const now = new Date();
     const todayDayKey = DAYS_ES[now.getDay()];
+    const isHolidayToday = isHolidayDate(todayStr);
 
     let activeCount = 0;
     grid.innerHTML = '';
@@ -1236,6 +1239,10 @@ function renderTeamLiveStatus() {
             statusClass = 'status-checkout';
             stateText = `Salió ${formatTimeTo12H(completedShift.check_out.substring(0, 5))}`;
             titleAttr = `${worker.name}: Jornada cumplida hoy (Salida: ${formatTimeTo12H(completedShift.check_out.substring(0, 5))})`;
+        } else if (isHolidayToday) {
+            statusClass = 'status-justified';
+            stateText = 'Feriado';
+            titleAttr = `${worker.name}: Hoy es feriado (no se espera asistencia)`;
         } else if (justifiedRecord) {
             statusClass = 'status-justified';
             stateText = justifiedRecord.type;
@@ -1455,7 +1462,11 @@ function handleWorkerChange() {
     workerScheduleBanner.style.display = 'flex';
     badgeScheduleDay.textContent = `Hoy: ${todayCap}`;
 
-    if (todaySchedule && todaySchedule.active) {
+    if (isHolidayDate(getTodayDateString())) {
+        workerScheduleHours.textContent = 'Hoy es feriado (no se espera asistencia)';
+        workerScheduleLunchInfo.textContent = 'Si trabaja hoy, su turno cuenta como horas extras';
+        lunchCheckbox.checked = true;
+    } else if (todaySchedule && todaySchedule.active) {
         workerScheduleHours.textContent = `Horario: ${formatTimeTo12H(todaySchedule.in)} a ${formatTimeTo12H(todaySchedule.out)}`;
         workerScheduleLunchInfo.textContent = todaySchedule.lunch ? '🍴 Almuerzo configurado: 1 hora' : '⚡ Jornada sin almuerzo';
         // Pre-configure lunch checkbox
@@ -1545,7 +1556,8 @@ function evaluateCheckInTiming() {
 
     const todayDayKey = DAYS_ES[now.getDay()];
     const schedule = workerSchedules[selectedWorker.name] || {};
-    const todaySchedule = schedule[todayDayKey];
+    const isHolidayToday = isHolidayDate(todayStr);
+    const todaySchedule = isHolidayToday ? null : schedule[todayDayKey];
 
     const hasCompletedShiftToday = attendanceRecords.some(record =>
         record.employee_name === selectedWorker.name && record.date === todayStr &&
@@ -1557,7 +1569,9 @@ function evaluateCheckInTiming() {
         lunchToggleGroup.style.display = 'none';
         lunchCheckbox.checked = false;
         btnPunchText.textContent = 'Marcar Entrada Extra';
-        employeeStatusBox.innerHTML = '<span class="status-title" style="color: #047857; font-weight: 700;">Turno extra fuera de horario. Cuenta desde esta nueva entrada hasta marcar salida.</span>';
+        employeeStatusBox.innerHTML = isHolidayToday
+            ? '<span class="status-title" style="color: #047857; font-weight: 700;">Hoy es feriado: si trabaja, todo el turno cuenta como horas extras (sin tardanza), desde esta entrada hasta marcar salida.</span>'
+            : '<span class="status-title" style="color: #047857; font-weight: 700;">Turno extra fuera de horario. Cuenta desde esta nueva entrada hasta marcar salida.</span>';
         return;
     }
     if (hasCompletedShiftToday) {
@@ -1657,7 +1671,10 @@ async function handleAttendancePunch() {
         const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:00`;
         const currentMinutes = (now.getHours() * 60) + now.getMinutes();
 
-        const todaySchedule = getRecordDaySchedule({ employee_name: selectedWorker.name, date: todayStr });
+        // En feriado nadie tiene turno: quien viene entra como turno extra, sin tardanza.
+        const isHolidayToday = isHolidayDate(todayStr);
+        const todaySchedule = isHolidayToday ? { active: false }
+            : getRecordDaySchedule({ employee_name: selectedWorker.name, date: todayStr });
 
         const activeShift = attendanceRecords.find(r =>
             r.employee_name === selectedWorker.name &&
@@ -1735,7 +1752,7 @@ async function handleAttendancePunch() {
             );
 
             if (isExtraEntry) {
-                notes += ' [Turno extra fuera de horario].';
+                notes += isHolidayToday ? ' [Turno extra en feriado].' : ' [Turno extra fuera de horario].';
             } else if (hasCompletedShiftToday) {
                 notes += ' [Turno de recuperación dentro del horario].';
             } else if (todaySchedule && todaySchedule.active) {
@@ -1871,8 +1888,33 @@ function getFilteredAttendanceRecords() {
     });
 }
 
+// Un feriado vale para todo el personal: basta un registro "Feriado" en la fecha para que
+// ese día nadie tenga falta, incluso quien ingresó después de que se registró el feriado.
+function getHolidayDates(...recordLists) {
+    const dates = new Set();
+    for (const records of recordLists) {
+        for (const record of records || []) {
+            if (record.type === 'Feriado' && record.date) dates.add(record.date);
+        }
+    }
+    return dates;
+}
+
+function isHolidayDate(dateStr, records = attendanceRecords) {
+    return records.some(record => record.type === 'Feriado' && record.date === dateStr);
+}
+
+function getScheduledNetMinutes(daySchedule) {
+    if (!daySchedule?.active) return 0;
+    const stored = Number(daySchedule.netMinutes);
+    if (daySchedule.netMinutes != null && Number.isFinite(stored) && stored > 0) return Math.round(stored);
+    return Math.max(0, timeStringToMinutes(daySchedule.out || '16:30') -
+        timeStringToMinutes(daySchedule.in || '08:00') - (daySchedule.lunch ? 60 : 0));
+}
+
 function getDetectedAbsences(forMonth = null, workerName = null, sourceRecords = attendanceRecords) {
     const absences = [];
+    const holidays = getHolidayDates(sourceRecords, attendanceRecords);
     const staleRemote = dbMode === 'supabase' && loadAttendanceRecords.verified === false;
     if (staleRemote && !loadAttendanceRecords.hasLoaded) return absences;
     const now = staleRemote && loadAttendanceRecords.verifiedAt
@@ -1924,6 +1966,7 @@ function getDetectedAbsences(forMonth = null, workerName = null, sourceRecords =
 
         for (let day = startDay; day <= endDay; day++) {
             const dateStr = `${targetYear}-${String(targetMonthIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            if (holidays.has(dateStr)) continue; // Feriado: nadie debía venir, no es falta.
             const dateObj = new Date(targetYear, targetMonthIdx, day);
             const dayKey = DAYS_ES[dateObj.getDay()];
             const daySched = getScheduleForDate(worker.name, dateStr)?.[dayKey];
@@ -2412,13 +2455,14 @@ function renderAttendanceTable() {
             typeChip = `<span class="chip" style="background: #fef3c7; color: #b45309; border: 1px solid #fde68a; padding: 2px 8px; border-radius: 12px; font-weight: 600;">🟠 Ajuste / Perdón</span>`;
         }
 
-        const inDisplay = (record.type === 'Falta' || record.type === 'Ajuste')
-            ? `<span class="chip-absence">-</span>`
-            : (record.check_in ? escapeAttendanceHtml(formatTimeTo12H(record.check_in.substring(0, 5))) : '-');
+        // Un feriado no tiene marcaciones: mostrar 8:00 a 4:00 haría parecer que vinieron.
+        const noPunchDisplay = record.type === 'Feriado' ? `<span class="chip-empty">-</span>`
+            : (record.type === 'Falta' || record.type === 'Ajuste') ? `<span class="chip-absence">-</span>` : null;
+        const inDisplay = noPunchDisplay
+            || (record.check_in ? escapeAttendanceHtml(formatTimeTo12H(record.check_in.substring(0, 5))) : '-');
 
-        const outDisplay = (record.type === 'Falta' || record.type === 'Ajuste')
-            ? `<span class="chip-absence">-</span>`
-            : (record.check_out ? escapeAttendanceHtml(formatTimeTo12H(record.check_out.substring(0, 5))) : '<span style="color: #059669; font-weight: 700;">En turno</span>');
+        const outDisplay = noPunchDisplay
+            || (record.check_out ? escapeAttendanceHtml(formatTimeTo12H(record.check_out.substring(0, 5))) : '<span style="color: #059669; font-weight: 700;">En turno</span>');
 
         const hoursDisplay = record.type === 'Falta'
             ? `<strong style="color: var(--text-muted); font-size: 13.5px;">0.0 h</strong>`
@@ -3060,6 +3104,45 @@ function setupDeleteWorker() {
 // 8. MODAL: REGISTRAR FERIADO / PERMISO ESPECIAL (MORADO)
 // ==========================================================================
 
+// Feriado: ese día nadie debe venir. A cada trabajador al que le tocaba turno se le abonan las
+// horas de su propio horario (no un número fijo para todos), y a quien ya lo tiene no se le repite.
+function buildHolidayRecords(dateStr, notes) {
+    const alreadyRegistered = new Set(attendanceRecords
+        .filter(record => record.type === 'Feriado' && record.date === dateStr)
+        .map(record => record.employee_name));
+    return activeWorkers.flatMap(worker => {
+        const joined = String(worker.created_at || workerSchedules[worker.name]?.created_at || '').slice(0, 10);
+        if (alreadyRegistered.has(worker.name) || (joined && joined > dateStr)) return [];
+        const daySchedule = getRecordDaySchedule({ employee_name: worker.name, date: dateStr });
+        const minutes = getScheduledNetMinutes(daySchedule);
+        if (minutes <= 0) return []; // Ese día descansaba: no hay horas que abonar.
+        return [attachRecordScheduleSnapshot({
+            id: generateUUID(),
+            employee_name: worker.name,
+            date: dateStr,
+            check_in: '08:00:00',
+            check_out: '16:00:00',
+            type: 'Feriado',
+            hours_credited: Number((minutes / 60).toFixed(2)),
+            late_minutes: 0,
+            extra_minutes: 0,
+            owed_minutes: 0,
+            notes
+        }, daySchedule)];
+    });
+}
+
+function syncAdminRegisterFields() {
+    const type = adminRegisterType.value;
+    const isHoliday = type === 'Feriado';
+    adminEmployeeSelectGroup.style.display = type === 'Permiso' || type === 'Falta' ? 'block' : 'none';
+    // En feriado las horas salen del horario de cada uno: no se escriben a mano.
+    if (adminRegisterHoursGroup) adminRegisterHoursGroup.style.display = isHoliday ? 'none' : '';
+    if (adminFeriadoHelp) adminFeriadoHelp.style.display = isHoliday ? 'block' : 'none';
+    adminRegisterHours.required = !isHoliday;
+    adminRegisterMinutes.required = !isHoliday;
+}
+
 function setupAdminRegisterModal() {
     let isSaving = false;
     if (btnAdminActions) {
@@ -3070,7 +3153,7 @@ function setupAdminRegisterModal() {
                 adminRegisterMinutes.value = '0';
                 adminRegisterNotes.value = '';
                 adminRegisterType.value = 'Feriado';
-                adminEmployeeSelectGroup.style.display = 'none';
+                syncAdminRegisterFields();
                 modalAdminRegister.classList.add('active');
             });
         });
@@ -3082,14 +3165,7 @@ function setupAdminRegisterModal() {
         });
     }
 
-    adminRegisterType.addEventListener('change', () => {
-        const val = adminRegisterType.value;
-        if (val === 'Permiso' || val === 'Falta') {
-            adminEmployeeSelectGroup.style.display = 'block';
-        } else {
-            adminEmployeeSelectGroup.style.display = 'none';
-        }
-    });
+    adminRegisterType.addEventListener('change', syncAdminRegisterFields);
 
     formAdminRegister.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -3110,50 +3186,54 @@ function setupAdminRegisterModal() {
             alert('Por favor selecciona una fecha.');
             return;
         }
-        if (!['Feriado', 'Permiso', 'Falta'].includes(type) || hours < 0 || hours > 24 || mins < 0 || mins > 59) {
+        if (!['Feriado', 'Permiso', 'Falta'].includes(type) ||
+            (type !== 'Feriado' && (hours < 0 || hours > 24 || mins < 0 || mins > 59))) {
             alert('Revisa el tipo de registro y las horas y minutos ingresados.');
             return;
         }
 
-        const workersToCredit = [];
+        let recordsToInsert;
         if (type === 'Feriado') {
-            // Apply to all active workers
-            activeWorkers.forEach(w => workersToCredit.push(w.name));
+            recordsToInsert = buildHolidayRecords(dateVal, notes);
+            if (!recordsToInsert.length) {
+                alert(isHolidayDate(dateVal)
+                    ? 'Ese día ya está registrado como feriado.'
+                    : 'Según los horarios, a nadie le toca trabajar ese día, así que no hay faltas que evitar.');
+                return;
+            }
         } else {
             const target = adminEmployeeSelect.value;
-            if (target) workersToCredit.push(target);
+            if (!target) {
+                alert('No hay colaboradores seleccionados.');
+                return;
+            }
+
+            let creditedHours = credited;
+            let owedMins = 0;
+            let checkIn = '08:00:00';
+            let checkOut = '16:00:00';
+
+            if (type === 'Falta') {
+                creditedHours = 0; // Faltas no deben sumar horas abonadas
+                owedMins = Math.round((hours * 60) + mins);
+                checkIn = null;
+                checkOut = null;
+            }
+
+            recordsToInsert = [attachRecordScheduleSnapshot({
+                id: generateUUID(),
+                employee_name: target,
+                date: dateVal,
+                check_in: checkIn,
+                check_out: checkOut,
+                type: type,
+                hours_credited: creditedHours,
+                late_minutes: 0,
+                extra_minutes: 0,
+                owed_minutes: owedMins,
+                notes: notes
+            }, getRecordDaySchedule({ employee_name: target, date: dateVal }))];
         }
-
-        if (workersToCredit.length === 0) {
-            alert('No hay colaboradores seleccionados.');
-            return;
-        }
-
-        let creditedHours = credited;
-        let owedMins = 0;
-        let checkIn = '08:00:00';
-        let checkOut = '16:00:00';
-
-        if (type === 'Falta') {
-            creditedHours = 0; // Faltas no deben sumar horas abonadas
-            owedMins = Math.round((hours * 60) + mins);
-            checkIn = null;
-            checkOut = null;
-        }
-
-        const recordsToInsert = workersToCredit.map(workerName => attachRecordScheduleSnapshot({
-            id: generateUUID(),
-            employee_name: workerName,
-            date: dateVal,
-            check_in: checkIn,
-            check_out: checkOut,
-            type: type,
-            hours_credited: creditedHours,
-            late_minutes: 0,
-            extra_minutes: 0,
-            owed_minutes: owedMins,
-            notes: notes
-        }, getRecordDaySchedule({ employee_name: workerName, date: dateVal })));
 
         isSaving = true;
         const submitButton = formAdminRegister.querySelector('button[type="submit"]');
@@ -3363,7 +3443,7 @@ window.quickJustifyAbsence = function (workerName, dateStr, owedMinutes) {
     if (pendingMinutes <= 0) return;
     requireAdmin(() => {
         adminRegisterType.value = 'Permiso';
-        adminEmployeeSelectGroup.style.display = 'block';
+        syncAdminRegisterFields();
         adminEmployeeSelect.value = workerName;
         adminRegisterDate.value = dateStr;
 
