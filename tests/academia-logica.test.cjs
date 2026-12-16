@@ -1,0 +1,239 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+
+const L = require(path.join(__dirname, '..', 'academia-logica.js'));
+
+// En diciembre de 2026 el 16 cae miércoles. Grupo de lunes, miércoles y viernes.
+const GRUPO = { id: 'g1', deporte: 'natacion', nombre: 'Básico', dias: [1, 3, 5], hora_inicio: '16:00:00', hora_fin: '17:00:00' };
+const ANA = { id: 'a1', nombres: 'Ana Lucía', apellidos: 'Pérez Soto' };
+const BETO = { id: 'a2', nombres: 'Beto', apellidos: 'Ramos' };
+
+function listaDeEjemplo() {
+    const clases = [
+        { id: 'c2', fecha: '2026-12-02', estado: 'dictada' },
+        { id: 'c4', fecha: '2026-12-04', estado: 'dictada' },
+        { id: 'c7', fecha: '2026-12-07', estado: 'suspendida', motivo: 'Mantenimiento de piscina' },
+        { id: 'c9', fecha: '2026-12-09', estado: 'dictada' },
+        { id: 'c14', fecha: '2026-12-14', estado: 'dictada' }
+    ];
+    const asistencias = [
+        { clase_id: 'c2', alumno_id: 'a1', estado: 'vino' },
+        { clase_id: 'c2', alumno_id: 'a2', estado: 'falto' },
+        { clase_id: 'c4', alumno_id: 'a1', estado: 'vino' },
+        { clase_id: 'c4', alumno_id: 'a2', estado: 'falto' },
+        { clase_id: 'c9', alumno_id: 'a1', estado: 'falto' },
+        { clase_id: 'c9', alumno_id: 'a2', estado: 'vino' },
+        { clase_id: 'c14', alumno_id: 'a1', estado: 'falto' }
+    ];
+    return L.armarListaMes({ grupo: GRUPO, mes: '2026-12', hoy: '2026-12-16', alumnos: [ANA, BETO], clases, asistencias });
+}
+
+test('días de la semana y fechas de clase del mes', () => {
+    assert.equal(L.diaSemana('2026-12-16'), 3);
+    assert.equal(L.diaSemana('2026-12-20'), 7);
+    assert.deepEqual(L.fechasDeClase([1, 3, 5], '2026-12', '2026-12-16'),
+        ['2026-12-02', '2026-12-04', '2026-12-07', '2026-12-09', '2026-12-11', '2026-12-14', '2026-12-16']);
+    assert.equal(L.fechasDeClase([1, 3, 5], '2026-12', null).length, 13);
+    assert.deepEqual(L.fechasDeClase([], '2026-12', null), []);
+    assert.equal(L.fechaLarga('2026-12-16'), 'miércoles 16 de diciembre');
+});
+
+test('meses: nombre, mover y último día', () => {
+    assert.equal(L.nombreMes('2026-12'), 'diciembre 2026');
+    assert.equal(L.moverMes('2026-12', 1), '2027-01');
+    assert.equal(L.moverMes('2027-01', -1), '2026-12');
+    assert.equal(L.ultimoDiaDelMes('2028-02'), '2028-02-29');
+    assert.equal(L.fechaISO(new Date(2026, 0, 5)), '2026-01-05');
+    assert.equal(L.sumarDias('2026-12-31', 1), '2027-01-01');
+    assert.equal(L.sumarDias('2026-03-01', -1), '2026-02-28');
+    assert.equal(L.fechaCorta('2017-03-10'), '10/03/2017');
+    assert.equal(L.fechaCorta(''), '');
+});
+
+test('lista del mes: vino, faltó, clase suspendida y días sin lista', () => {
+    const lista = listaDeEjemplo();
+    assert.deepEqual(lista.columnas.map(c => c.dia), [2, 4, 7, 9, 11, 14, 16]);
+    assert.deepEqual(lista.columnas.map(c => c.estado),
+        ['dictada', 'dictada', 'suspendida', 'dictada', 'pendiente', 'dictada', 'pendiente']);
+    assert.equal(lista.columnas[2].motivo, 'Mantenimiento de piscina');
+    assert.equal(lista.columnas[6].esHoy, true);
+
+    const [ana, beto] = lista.filas;
+    assert.deepEqual(ana.celdas, ['vino', 'vino', 'suspendida', 'falto', 'pendiente', 'falto', 'pendiente']);
+    assert.equal(ana.faltas, 2);
+    assert.equal(ana.racha, 2, 'las clases sin lista o suspendidas no cortan la racha');
+    assert.deepEqual(ana.faltasFechas, ['2026-12-09', '2026-12-14']);
+
+    assert.deepEqual(beto.celdas, ['falto', 'falto', 'suspendida', 'vino', 'pendiente', 'sin_marca', 'pendiente']);
+    assert.equal(beto.faltas, 2);
+    assert.equal(beto.racha, 0, 'si vino después, ya no cuenta como racha');
+
+    assert.deepEqual(lista.totales, [1, 1, null, 1, null, 0, null]);
+    assert.equal(lista.totalFaltas, 4);
+    assert.equal(lista.porcentaje, 43, '3 asistencias de 7 marcas');
+    assert.deepEqual(lista.pendientes, ['2026-12-11', '2026-12-16']);
+});
+
+test('lista del mes: clase extra en otro día, mes pasado y mes futuro', () => {
+    const extra = L.armarListaMes({
+        grupo: GRUPO, mes: '2026-12', hoy: '2026-12-16', alumnos: [ANA],
+        clases: [{ id: 'x', fecha: '2026-12-12', estado: 'dictada' }],
+        asistencias: [{ clase_id: 'x', alumno_id: 'a1', estado: 'vino' }]
+    });
+    assert.deepEqual(extra.columnas.map(c => c.dia), [2, 4, 7, 9, 11, 12, 14, 16]);
+    assert.equal(extra.filas[0].celdas[5], 'vino');
+
+    const pasado = L.armarListaMes({ grupo: GRUPO, mes: '2026-11', hoy: '2026-12-16', alumnos: [ANA], clases: [], asistencias: [] });
+    assert.equal(pasado.columnas.length, 13, 'un mes ya cerrado muestra todas sus clases');
+    assert.equal(pasado.porcentaje, null);
+
+    const futuro = L.armarListaMes({ grupo: GRUPO, mes: '2027-01', hoy: '2026-12-16', alumnos: [ANA], clases: [], asistencias: [] });
+    assert.equal(futuro.columnas.length, 0);
+});
+
+test('historial antes de pasar lista y notas para cada alumno', () => {
+    const lista = listaDeEjemplo();
+    const ana = L.historialPrevio(lista, 'a1', '2026-12-16');
+    assert.deepEqual(ana, { faltas: 2, racha: 2 });
+    assert.deepEqual(L.notaPrevia(ana), { texto: '2 faltas seguidas', tono: 'rojo' });
+    assert.deepEqual(L.notaConFaltaDeHoy(ana), { texto: 'Lleva 3 faltas seguidas', tono: 'rojo' });
+
+    const beto = L.historialPrevio(lista, 'a2', '2026-12-16');
+    assert.deepEqual(beto, { faltas: 2, racha: 0 });
+    assert.deepEqual(L.notaPrevia(beto), { texto: '2 faltas este mes', tono: 'ambar' });
+    assert.deepEqual(L.notaConFaltaDeHoy(beto), { texto: '3 faltas este mes', tono: 'ambar' });
+
+    assert.deepEqual(L.historialPrevio(lista, 'a1', '2026-12-05'), { faltas: 0, racha: 0 });
+    assert.deepEqual(L.historialPrevio(lista, 'nadie', '2026-12-16'), { faltas: 0, racha: 0 });
+    assert.equal(L.notaPrevia({ faltas: 0, racha: 0 }).texto, 'Sin faltas este mes');
+    assert.equal(L.notaPrevia({ faltas: 1, racha: 1 }).texto, '1 falta este mes');
+    assert.equal(L.notaConFaltaDeHoy({ faltas: 0, racha: 0 }).texto, 'Primera falta del mes');
+});
+
+test('estado de cada grupo en la pantalla de asistencia', () => {
+    const base = { grupo: GRUPO, fecha: '2026-12-16', hoy: '2026-12-16' };
+    assert.equal(L.estadoDelDia({ ...base, clase: null, ahora: 15 * 60 }).texto, 'Empieza a las 4:00 pm');
+    assert.equal(L.estadoDelDia({ ...base, clase: null, ahora: 16 * 60 + 5 }).tipo, 'pendiente');
+    assert.equal(L.estadoDelDia({ ...base, clase: { estado: 'dictada' }, ahora: 0 }).tipo, 'tomada');
+    assert.equal(L.estadoDelDia({ ...base, clase: { estado: 'suspendida', motivo: 'Lluvia' }, ahora: 0 }).texto, 'No hubo clase: Lluvia');
+    assert.equal(L.estadoDelDia({ ...base, fecha: '2026-12-14', clase: null, ahora: 0 }).tipo, 'olvidada');
+    assert.equal(L.estadoDelDia({ ...base, fecha: '2026-12-18', clase: null, ahora: 0 }).tipo, 'futura');
+});
+
+test('edad y documentos', () => {
+    assert.equal(L.calcularEdad('2016-12-17', '2026-12-16'), 9, 'todavía no cumple');
+    assert.equal(L.calcularEdad('2016-12-16', '2026-12-16'), 10, 'cumple hoy');
+    assert.equal(L.calcularEdad('2016-02-30', '2026-12-16'), null);
+    assert.equal(L.textoEdad('2016-12-16', '2026-12-16'), 'Tiene 10 años (menor de edad).');
+    assert.equal(L.textoEdad('1990-05-01', '2026-12-16'), 'Tiene 36 años.');
+    assert.equal(L.textoEdad('2027-01-01', '2026-12-16'), 'Revisa la fecha de nacimiento.');
+    assert.equal(L.esMenor({ fecha_nacimiento: '2009-12-17' }, '2026-12-16'), true);
+    assert.equal(L.esMenor({ fecha_nacimiento: '2008-12-16' }, '2026-12-16'), false);
+
+    assert.equal(L.validarDocumento('DNI', '12345678'), '');
+    assert.match(L.validarDocumento('DNI', '1234567'), /8 números/);
+    assert.match(L.validarDocumento('CE', 'ab12345'), /entre 8 y 12/);
+    assert.equal(L.validarDocumento('CE', 'ab123456'), '');
+    assert.equal(L.validarDocumento('PAS', 'X1234567'), '');
+    assert.match(L.validarDocumento('', '12345678'), /tipo de documento/);
+    assert.equal(L.limpiarDocumento(' ab 123 456 '), 'AB123456');
+});
+
+test('celulares peruanos y enlace de WhatsApp', () => {
+    assert.equal(L.limpiarCelular('+51 987 654 321'), '987654321');
+    assert.equal(L.celularValido('987-654-321'), true);
+    assert.equal(L.celularValido('887654321'), false);
+    assert.equal(L.celularValido('98765432'), false);
+    assert.equal(L.celularBonito('987654321'), '987 654 321');
+    assert.equal(L.enlaceWhatsApp('987 654 321', 'Hola ñ'), 'https://wa.me/51987654321?text=Hola%20%C3%B1');
+    assert.equal(L.enlaceWhatsApp('12345', 'Hola'), '');
+});
+
+test('horas y días en texto', () => {
+    assert.equal(L.horaCorta('16:00:00'), '4:00 pm');
+    assert.equal(L.horaCorta('09:30'), '9:30 am');
+    assert.equal(L.horaCorta('12:15'), '12:15 pm');
+    assert.equal(L.horaCorta('00:05'), '12:05 am');
+    assert.equal(L.rangoHoras({ hora_inicio: '16:00:00', hora_fin: '17:00:00' }), '4:00 a 5:00 pm');
+    assert.equal(L.rangoHoras({ hora_inicio: '11:00', hora_fin: '12:30' }), '11:00 am a 12:30 pm');
+    assert.equal(L.textoDias([5, 1, 3]), 'Lun, Mié, Vie');
+});
+
+test('nombres, búsqueda y orden', () => {
+    assert.equal(L.nombreCompleto(ANA), 'Ana Lucía Pérez Soto');
+    assert.equal(L.nombreCorto(ANA), 'Ana Pérez');
+    assert.equal(L.iniciales(ANA), 'AP');
+    assert.equal(L.normalizar('  PÉREZ Ñandú '), 'perez nandu');
+    assert.equal(L.listaNombres(['Ana', 'Luis', 'Eva']), 'Ana, Luis y Eva');
+    assert.equal(L.listaNombres(['Ana']), 'Ana');
+    assert.deepEqual(L.ordenarAlumnos([BETO, ANA]).map(a => a.id), ['a1', 'a2']);
+
+    const grupos = [
+        { id: 'v', deporte: 'voley', nombre: 'Sub-12', hora_inicio: '09:00' },
+        { id: 'n2', deporte: 'natacion', nombre: 'Avanzado', hora_inicio: '18:00' },
+        { id: 'n1', deporte: 'natacion', nombre: 'Básico', hora_inicio: '16:00' }
+    ];
+    assert.deepEqual(L.ordenarGrupos(grupos).map(g => g.id), ['n1', 'n2', 'v']);
+});
+
+test('a quién avisar y qué mensaje mandar', () => {
+    const alumno = {
+        nombres: 'Mateo', apellidos: 'Díaz', celular: '',
+        apoderados: [{ nombre: 'Carla Díaz', parentesco: 'Mamá', celular: '123' }, { nombre: 'Jorge Díaz', parentesco: 'Papá', celular: '912345678' }]
+    };
+    const contacto = L.contactoDe(alumno);
+    assert.deepEqual(contacto, { nombre: 'Jorge', etiqueta: 'Jorge (papá)', celular: '912345678', esApoderado: true });
+    assert.equal(L.mensajeFalta({ alumno, contacto, grupo: GRUPO, fecha: '2026-12-16', hoy: '2026-12-16' }),
+        'Hola Jorge, le saludamos de la academia. Hoy Mateo no vino a su clase de natación de las 4:00 pm. ¿Todo bien?');
+    assert.equal(L.mensajeFalta({ alumno, contacto, grupo: GRUPO, fecha: '2026-12-14', hoy: '2026-12-16' }),
+        'Hola Jorge, le saludamos de la academia. El lunes 14 de diciembre Mateo no vino a su clase de natación de las 4:00 pm. ¿Todo bien?');
+    assert.equal(L.mensajeFaltasDelMes({ alumno, contacto, grupo: GRUPO, fechas: ['2026-12-09', '2026-12-11', '2026-12-14'] }),
+        'Hola Jorge, le saludamos de la academia. Mateo faltó 3 veces este mes a su clase de natación (el 9, 11 y 14 de diciembre). ¿Todo bien? Cualquier cosa nos avisa.');
+
+    const adulto = { nombres: 'Rosa', apellidos: 'Vega', celular: '987654321', apoderados: [] };
+    const propio = L.contactoDe(adulto);
+    assert.equal(propio.esApoderado, false);
+    assert.match(L.mensajeFalta({ alumno: adulto, contacto: propio, grupo: GRUPO, fecha: '2026-12-16', hoy: '2026-12-16' }), /^Hola Rosa, .* Hoy no vino a su clase/);
+    assert.equal(L.contactoDe({ nombres: 'X', celular: '', apoderados: [] }), null);
+});
+
+test('validar alumno antes de guardar', () => {
+    const hoy = '2026-12-16';
+    const nino = {
+        nombres: 'Mateo', apellidos: 'Díaz', tipo_documento: 'DNI', documento: '71234567',
+        fecha_nacimiento: '2017-03-10', celular: '', apoderados: [], grupos: ['g1']
+    };
+    assert.deepEqual(L.validarAlumno(nino, { hoy }), ['Es menor de edad: registra al menos un apoderado.']);
+
+    const conMama = { ...nino, apoderados: [{ nombre: 'Carla', parentesco: 'Mamá', documento: '', celular: '987654321' }] };
+    assert.deepEqual(L.validarAlumno(conMama, { hoy }), []);
+    assert.deepEqual(L.validarAlumno(conMama, { hoy, documentosOcupados: ['71234567'] }), ['Ese documento ya está registrado.']);
+
+    const malApoderado = { ...nino, apoderados: [{ nombre: '', celular: '123', documento: '12' }] };
+    assert.deepEqual(L.validarAlumno(malApoderado, { hoy }), [
+        'Escribe el nombre del apoderado.',
+        'El celular del apoderado debe tener 9 números y empezar con 9.',
+        'El DNI del apoderado debe tener 8 números.'
+    ]);
+
+    const adulto = { ...nino, fecha_nacimiento: '1990-01-01' };
+    assert.deepEqual(L.validarAlumno(adulto, { hoy }), ['Escribe un celular: del alumno o de un apoderado.']);
+    assert.deepEqual(L.validarAlumno({ ...adulto, celular: '987654321' }, { hoy }), []);
+
+    const vacio = L.validarAlumno({ tipo_documento: 'DNI', apoderados: [{ nombre: '', documento: '', celular: '' }] }, { hoy });
+    assert.ok(vacio.includes('Escribe los nombres.'));
+    assert.ok(vacio.includes('Escribe la fecha de nacimiento.'));
+    assert.ok(vacio.includes('Elige al menos un horario.'));
+    assert.ok(!vacio.some(e => e.includes('del apoderado')), 'un apoderado en blanco no cuenta');
+});
+
+test('validar horario', () => {
+    const bueno = { nombre: 'Básico', deporte: 'natacion', dias: [1, 3], hora_inicio: '16:00', hora_fin: '17:00', cupo: '8' };
+    assert.deepEqual(L.validarGrupo(bueno), []);
+    assert.deepEqual(L.validarGrupo({ ...bueno, cupo: '' }), []);
+    assert.deepEqual(L.validarGrupo({ ...bueno, hora_fin: '15:00' }), ['La hora de fin debe ser después de la de inicio.']);
+    assert.deepEqual(L.validarGrupo({ ...bueno, dias: [] }), ['Elige al menos un día.']);
+    assert.deepEqual(L.validarGrupo({ ...bueno, cupo: '0' }), ['El cupo debe ser un número entre 1 y 200.']);
+    assert.deepEqual(L.validarGrupo({ ...bueno, deporte: 'futbol', nombre: ' ' }), ['Escribe el nombre del grupo.', 'Elige el deporte.']);
+});

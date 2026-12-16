@@ -1,0 +1,2269 @@
+/*
+ * Academia (natación y vóley): pasar lista, lista del mes y registro de alumnos.
+ * Se entra con correo y contraseña (Supabase Auth). Las tablas y los permisos están en
+ * academia_supabase.sql; las reglas (faltas, edades, DNI, celulares) en academia-logica.js.
+ * No depende de las demás páginas del sistema.
+ */
+(function () {
+    'use strict';
+
+    const L = window.AcademiaLogica;
+    const app = document.getElementById('app');
+    const avisoEl = document.getElementById('aviso');
+    const sinRedEl = document.getElementById('sin-red');
+
+    const CLAVE_URL = 'academia_supabase_url';
+    const CLAVE_KEY = 'academia_supabase_key';
+    const CLAVE_SESION = 'academia-sesion';
+    const PREFIJO_LISTA = 'academia_lista_';
+    const BORRADOR_ALUMNO = 'academia_borrador_alumno';
+    const DIAS_BORRADOR = 14;
+    const TIEMPO_MAXIMO = 25000;
+    const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+
+    const ROLES = { admin: 'Administrador', recepcion: 'Recepción', profesor: 'Profesor' };
+    const MOTIVOS = { comunes: ['Feriado', 'Lluvia', 'El profesor no vino'], natacion: 'Piscina cerrada', voley: 'Cancha no disponible' };
+    const CELDAS = {
+        vino: ['✓', 'vino'],
+        falto: ['F', 'faltó'],
+        suspendida: ['—', 'no hubo clase'],
+        pendiente: ['·', 'no se pasó lista'],
+        sin_marca: ['', 'sin marcar']
+    };
+
+    const SEL_GRUPO = 'id,deporte,nombre,dias,hora_inicio,hora_fin,profesor,cupo,activo';
+    const SEL_ALUMNO = 'id,tipo_documento,documento,nombres,apellidos,fecha_nacimiento,celular,salud,notas,activo,creado_en,actualizado_en,actualizado_por,'
+        + 'apoderados:academia_apoderados(id,nombre,parentesco,documento,celular,orden),'
+        + 'inscripciones:academia_inscripciones(id,grupo_id,activo,desde)';
+    const SEL_CLASE = 'id,grupo_id,fecha,estado,motivo,actualizado_en,actualizado_por,asistencias:academia_asistencias(alumno_id,estado)';
+
+    // Íconos de Lucide 1.93.0 (licencia ISC), copiados aquí para no descargar la librería entera.
+    const ICONOS = {
+        'clipboard-check': '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
+        'table': '<path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/>',
+        'users': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/>',
+        'calendar-clock': '<path d="M16 2v3"/><path d="M17 15.5v1.7l1 .625"/><path d="M21 8.936V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.935"/><path d="M3 9h9.873"/><path d="M8 2v3"/><circle cx="17" cy="17" r="5"/>',
+        'chevron-left': '<path d="m15 18-6-6 6-6"/>',
+        'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+        'plus': '<path d="M5 12h14"/><path d="M12 5v14"/>',
+        'search': '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
+        'phone': '<path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384"/>',
+        'message-circle': '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
+        'download': '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
+        'refresh-cw': '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+        'log-out': '<path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>',
+        'pencil': '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+        'check': '<path d="M20 6 9 17l-5-5"/>',
+        'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+        'triangle-alert': '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+        'clock': '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+        'user-plus': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/>',
+        'key-round': '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+        'circle-user': '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/>',
+        'info': '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+        'user-x': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" x2="22" y1="8" y2="13"/><line x1="22" x2="17" y1="8" y2="13"/>',
+        'user-check': '<path d="m16 11 2 2 4-4"/><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>',
+        'cloud-off': '<path d="M10.94 5.274A7 7 0 0 1 15.71 10h1.79a4.5 4.5 0 0 1 4.222 6.057"/><path d="M18.796 18.81A4.5 4.5 0 0 1 17.5 19H9A7 7 0 0 1 5.79 5.78"/><path d="m2 2 20 20"/>'
+    };
+
+    const est = {
+        sb: null,
+        fase: 'inicio',
+        email: '',
+        usuario: null,
+        usuarios: [],
+        loginEmail: '',
+        loginError: '',
+        conectarError: '',
+        volverDeConectar: false,
+        errorCarga: '',
+        grupos: [],
+        alumnos: [],
+        meses: {},
+        cargadoEn: 0,
+        actualizando: false,
+        deporte: { asistencia: 'todos', alumnos: 'todos', horarios: 'todos' },
+        busqueda: '',
+        soloConFaltas: false,
+        verBajas: false,
+        ultimoGrupoMes: '',
+        mesFicha: null,
+        pasar: null,
+        form: null,
+        cuenta: { error: '', ok: '', guardando: false }
+    };
+
+    // ---------- Ayudas ----------
+
+    function esc(valor) {
+        return String(valor ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function icono(nombre, clase) {
+        return '<svg class="icono' + (clase ? ' ' + clase : '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+            + 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + ICONOS[nombre] + '</svg>';
+    }
+
+    function hoy() { return L.fechaISO(new Date()); }
+    function mesDe(fecha) { return String(fecha).slice(0, 7); }
+    function minutosAhora() { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+    function primeraMayuscula(texto) { return texto ? texto.charAt(0).toUpperCase() + texto.slice(1) : ''; }
+    function rol() { return est.usuario ? est.usuario.rol : ''; }
+    function puedeHorarios() { return rol() === 'admin'; }
+    function puedeAlumnos() { return rol() === 'admin' || rol() === 'recepcion'; }
+    function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+    function conteo(vinieron, faltaron) { return plural(vinieron, 'vino', 'vinieron') + ' · ' + plural(faltaron, 'faltó', 'faltaron'); }
+
+    function inicialesNombre(nombre) {
+        return String(nombre || '?').trim().split(/\s+/).slice(0, 2).map(p => p.charAt(0)).join('').toUpperCase();
+    }
+
+    function nombreUsuario(email) {
+        const usuario = est.usuarios.find(u => u.email === email);
+        if (usuario) return usuario.nombre;
+        return String(email || 'alguien').split('@')[0];
+    }
+
+    function horaDeMomento(momento) {
+        const d = new Date(momento);
+        return L.horaCorta(d.getHours() + ':' + d.getMinutes());
+    }
+
+    function cuandoFue(momento) {
+        if (!momento) return '';
+        const fecha = L.fechaISO(new Date(momento));
+        const hora = horaDeMomento(momento);
+        if (fecha === hoy()) return 'hoy a las ' + hora;
+        if (fecha === L.sumarDias(hoy(), -1)) return 'ayer a las ' + hora;
+        return 'el ' + L.fechaCorta(fecha) + ' a las ' + hora;
+    }
+
+    function hostDe(url) {
+        try { return new URL(url).host; } catch (error) { return url || ''; }
+    }
+
+    function porHora(a, b) {
+        return L.minutos(a.hora_inicio) - L.minutos(b.hora_inicio) || String(a.nombre).localeCompare(String(b.nombre), 'es');
+    }
+
+    function grupoPorId(id) { return est.grupos.find(g => g.id === id) || null; }
+    function alumnoPorId(id) { return est.alumnos.find(a => a.id === id) || null; }
+    function inscripcionesActivas(alumno) { return (alumno.inscripciones || []).filter(i => i.activo); }
+
+    function gruposDelAlumno(alumno) {
+        return L.ordenarGrupos(inscripcionesActivas(alumno).map(i => grupoPorId(i.grupo_id)).filter(Boolean));
+    }
+
+    function alumnosDelGrupo(grupoId) {
+        return L.ordenarAlumnos(est.alumnos.filter(a => a.activo && (a.inscripciones || []).some(i => i.activo && i.grupo_id === grupoId)));
+    }
+
+    function clasesDelGrupo(datosMes, grupoId) { return datosMes.clases.filter(c => c.grupo_id === grupoId); }
+
+    function asistenciasDe(clases) {
+        return clases.flatMap(c => (c.asistencias || []).map(a => ({ clase_id: c.id, alumno_id: a.alumno_id, estado: a.estado })));
+    }
+
+    // Los del grupo ahora, más los que tienen marcas ese mes aunque ya se hayan ido.
+    function alumnosParaMes(grupo, clases) {
+        const ids = new Set(alumnosDelGrupo(grupo.id).map(a => a.id));
+        clases.forEach(c => (c.asistencias || []).forEach(a => ids.add(a.alumno_id)));
+        return L.ordenarAlumnos(est.alumnos.filter(a => ids.has(a.id)));
+    }
+
+    function listaDelGrupo(grupo, mes, datosMes, alumnos) {
+        const clases = clasesDelGrupo(datosMes, grupo.id);
+        return L.armarListaMes({
+            grupo, mes, hoy: hoy(), clases,
+            alumnos: alumnos || alumnosParaMes(grupo, clases),
+            asistencias: asistenciasDe(clases)
+        });
+    }
+
+    function claseGuardada(grupoId, fecha) {
+        const datos = est.meses[mesDe(fecha)];
+        if (!datos || datos.estado !== 'listo') return null;
+        return datos.clases.find(c => c.grupo_id === grupoId && c.fecha === fecha) || null;
+    }
+
+    // Faltas de cada alumno en el mes, sumando todos sus grupos.
+    function faltasDelMes(mes) {
+        const resumen = new Map();
+        const datos = est.meses[mes];
+        if (!datos || datos.estado !== 'listo') return resumen;
+        est.grupos.forEach(grupo => {
+            if (!datos.clases.some(c => c.grupo_id === grupo.id)) return;
+            listaDelGrupo(grupo, mes, datos).filas.forEach(fila => {
+                const previo = resumen.get(fila.alumno.id) || { faltas: 0, racha: 0 };
+                resumen.set(fila.alumno.id, { faltas: previo.faltas + fila.faltas, racha: Math.max(previo.racha, fila.racha) });
+            });
+        });
+        return resumen;
+    }
+
+    // Si dos alumnos de la misma lista se llaman igual (nombre y apellido), se muestra el nombre completo.
+    function nombresVisibles(alumnos) {
+        const cuenta = new Map();
+        alumnos.forEach(a => cuenta.set(L.nombreCorto(a), (cuenta.get(L.nombreCorto(a)) || 0) + 1));
+        return new Map(alumnos.map(a => [a.id, cuenta.get(L.nombreCorto(a)) > 1 ? L.nombreCompleto(a) : L.nombreCorto(a)]));
+    }
+
+    let temporizadorAviso = null;
+    function avisar(texto, tipo) {
+        avisoEl.textContent = texto;
+        avisoEl.className = 'aviso visible' + (tipo === 'error' ? ' aviso-error' : '');
+        clearTimeout(temporizadorAviso);
+        temporizadorAviso = setTimeout(() => { avisoEl.className = 'aviso'; }, tipo === 'error' ? 6000 : 3000);
+    }
+
+    // ---------- Errores en palabras simples ----------
+
+    function mensajeError(error) {
+        const texto = String((error && (error.message || error.error_description)) || error || '');
+        const codigo = error && error.code;
+        if (error && (error.name === 'AbortError' || error.name === 'TimeoutError') || /abort|timed? ?out/i.test(texto)) {
+            return 'La señal está muy lenta y no respondió a tiempo. Intenta otra vez.';
+        }
+        if (/failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(texto)) {
+            return 'No hay conexión con la nube. Revisa la señal (datos o WiFi) e intenta otra vez.';
+        }
+        if (codigo === '23505') return 'Ese documento ya está registrado en otro alumno (puede estar dado de baja).';
+        if (codigo === '42501') return 'Tu usuario no tiene permiso para hacer esto.';
+        if (codigo === 'PGRST301' || codigo === 'PGRST303' || /jwt/i.test(texto)) return 'Tu sesión venció. Sal y vuelve a entrar.';
+        if (codigo === 'PGRST116') return 'No se encontró o no tienes permiso para cambiarlo.';
+        if (['23514', '22P02', '22007', '22008', '23502'].includes(codigo)) return 'Algún dato no es válido. Revisa lo que escribiste.';
+        if (codigo === '22023' || codigo === 'P0002') return texto;
+        if (['PGRST202', 'PGRST205', '42883', '42P01'].includes(codigo) || /could not find|schema cache|does not exist/i.test(texto)) {
+            return 'Falta instalar la academia en Supabase (archivo academia_supabase.sql).';
+        }
+        return 'Algo salió mal: ' + texto;
+    }
+
+    function mensajeErrorEntrar(error) {
+        const texto = String(error && error.message || '');
+        if ((error && error.code === 'invalid_credentials') || /invalid login credentials/i.test(texto)) return 'Correo o contraseña incorrectos.';
+        if (/email not confirmed/i.test(texto)) return 'Ese correo no está confirmado. En Supabase, al crear el usuario, marca «Auto Confirm User».';
+        if ((error && error.status === 429) || /too many|rate limit/i.test(texto)) return 'Demasiados intentos. Espera unos minutos y vuelve a probar.';
+        return mensajeError(error);
+    }
+
+    function mensajeErrorClave(error) {
+        const texto = String(error && error.message || '');
+        if (/different from the old/i.test(texto)) return 'La contraseña nueva tiene que ser distinta a la actual.';
+        if (/weak|at least|characters/i.test(texto)) return 'Esa contraseña es muy débil. Usa al menos 8 caracteres, con letras y números.';
+        if (/reauth/i.test(texto)) return 'Por seguridad, sal, vuelve a entrar y cámbiala enseguida.';
+        return mensajeError(error);
+    }
+
+    // ---------- Conexión con Supabase ----------
+
+    function leerConexion() {
+        const url = localStorage.getItem(CLAVE_URL) || localStorage.getItem('canchapro_supabase_url') || '';
+        const key = localStorage.getItem(CLAVE_KEY) || localStorage.getItem('canchapro_supabase_key') || '';
+        return { url: url.trim(), key: key.trim() };
+    }
+
+    function crearCliente() {
+        const { url, key } = leerConexion();
+        if (!url || !key) return null;
+        try {
+            // Sesión guardada aparte: no se mezcla con las otras páginas del sistema.
+            return window.supabase.createClient(url, key, {
+                auth: { storageKey: CLAVE_SESION, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+            });
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function conTiempo(consulta) {
+        if (consulta && typeof consulta.abortSignal === 'function' && typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
+            return consulta.abortSignal(AbortSignal.timeout(TIEMPO_MAXIMO));
+        }
+        return consulta;
+    }
+
+    // Supabase entrega de a 1000 filas: pide de a pedazos hasta traer todo.
+    async function traerTodo(armar) {
+        const filas = [];
+        for (let desde = 0; ; desde += 1000) {
+            const { data, error } = await conTiempo(armar().range(desde, desde + 999));
+            if (error) throw error;
+            filas.push(...(data || []));
+            if (!data || data.length < 1000) return filas;
+        }
+    }
+
+    function traerClasesDelMes(mes) {
+        return traerTodo(() => est.sb.from('academia_clases').select(SEL_CLASE)
+            .gte('fecha', mes + '-01').lte('fecha', L.ultimoDiaDelMes(mes)).order('id'));
+    }
+
+    // ---------- Inicio, sesión y carga ----------
+
+    async function iniciar() {
+        limpiarBorradoresViejos();
+        actualizarSinRed();
+        if (!L) {
+            app.innerHTML = '<main class="pantalla-centro"><p class="error-texto">Falta el archivo academia-logica.js. Recarga la página.</p></main>';
+            return;
+        }
+        if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+            est.fase = 'sin_libreria';
+            pintar();
+            return;
+        }
+        est.sb = crearCliente();
+        if (!est.sb) {
+            est.fase = 'conectar';
+            pintar();
+            return;
+        }
+        est.sb.auth.onAuthStateChange(evento => {
+            if (evento === 'SIGNED_OUT') setTimeout(alSalir, 0);
+        });
+        await revisarSesionGuardada();
+    }
+
+    async function revisarSesionGuardada() {
+        let respuesta;
+        try {
+            respuesta = await est.sb.auth.getSession();
+        } catch (error) {
+            respuesta = { data: { session: null }, error };
+        }
+        const sesion = respuesta.data && respuesta.data.session;
+        if (sesion) {
+            await alEntrar(sesion);
+        } else if (respuesta.error && /fetch|network|load failed/i.test(String(respuesta.error.message))) {
+            mostrarErrorCarga(respuesta.error);
+        } else {
+            est.fase = 'entrar';
+            pintar();
+        }
+    }
+
+    async function alEntrar(sesion) {
+        est.email = String((sesion.user && sesion.user.email) || '').toLowerCase();
+        est.fase = 'verificando';
+        pintar();
+        const { data, error } = await conTiempo(est.sb.from('academia_usuarios').select('email,nombre,rol,activo').eq('email', est.email).maybeSingle());
+        if (error) {
+            mostrarErrorCarga(error);
+            return;
+        }
+        if (!data || !data.activo) {
+            est.fase = 'sin_permiso';
+            pintar();
+            return;
+        }
+        est.usuario = data;
+        await cargarTodo({});
+    }
+
+    function alSalir() {
+        est.usuario = null;
+        est.email = '';
+        est.grupos = [];
+        est.alumnos = [];
+        est.meses = {};
+        est.pasar = null;
+        est.form = null;
+        est.fase = 'entrar';
+        pintar();
+    }
+
+    function mostrarErrorCarga(error) {
+        est.fase = 'error_carga';
+        est.errorCarga = mensajeError(error);
+        pintar();
+    }
+
+    async function cargarTodo({ silencioso, manual }) {
+        if (est.actualizando) return;
+        est.actualizando = true;
+        if (silencioso) pintar();
+        else {
+            est.fase = 'cargando';
+            pintar();
+        }
+        const mes = mesDe(hoy());
+        try {
+            const [grupos, alumnos, usuarios, clases] = await Promise.all([
+                traerTodo(() => est.sb.from('academia_grupos').select(SEL_GRUPO).order('id')),
+                traerTodo(() => est.sb.from('academia_alumnos').select(SEL_ALUMNO).order('id')),
+                traerTodo(() => est.sb.from('academia_usuarios').select('email,nombre,rol').order('email')),
+                traerClasesDelMes(mes)
+            ]);
+            est.grupos = grupos;
+            est.alumnos = alumnos;
+            est.usuarios = usuarios;
+            est.meses = { [mes]: { estado: 'listo', clases, cargadoEn: Date.now() } };
+            est.cargadoEn = Date.now();
+            est.fase = 'listo';
+            if (manual) avisar('Datos actualizados');
+        } catch (error) {
+            if (!silencioso) {
+                est.fase = 'error_carga';
+                est.errorCarga = mensajeError(error);
+            } else if (manual) {
+                avisar('No se pudo actualizar. ' + mensajeError(error), 'error');
+            }
+        } finally {
+            est.actualizando = false;
+        }
+        pintar();
+    }
+
+    async function reintentar() {
+        if (!est.sb) {
+            iniciar();
+            return;
+        }
+        if (!est.usuario) {
+            await revisarSesionGuardada();
+            return;
+        }
+        await cargarTodo({});
+    }
+
+    // Trae un mes de asistencia la primera vez que se necesita.
+    function datosDelMes(mes) {
+        if (est.meses[mes]) return est.meses[mes];
+        const entrada = { estado: 'cargando', clases: [] };
+        est.meses[mes] = entrada;
+        traerClasesDelMes(mes).then(clases => {
+            if (est.meses[mes] !== entrada) return;
+            est.meses[mes] = { estado: 'listo', clases, cargadoEn: Date.now() };
+            pintar();
+        }, error => {
+            if (est.meses[mes] !== entrada) return;
+            est.meses[mes] = { estado: 'error', clases: [], error: mensajeError(error) };
+            pintar();
+        });
+        return entrada;
+    }
+
+    function bloqueMesNoListo(entrada, mes) {
+        if (entrada.estado === 'error') {
+            return '<div class="tarjeta tarjeta-error" role="alert"><p>No se pudo cargar ' + esc(L.nombreMes(mes)) + '. ' + esc(entrada.error) + '</p>'
+                + '<button type="button" class="boton boton-secundario" data-accion="reintentar-mes" data-mes="' + mes + '">' + icono('refresh-cw') + 'Intentar otra vez</button></div>';
+        }
+        return '<p class="cargando">Cargando ' + esc(L.nombreMes(mes)) + '…</p>';
+    }
+
+    // ---------- Borradores en este celular ----------
+
+    function claveLista(grupoId, fecha) { return PREFIJO_LISTA + grupoId + '_' + fecha; }
+
+    function leerBorradorLista(grupoId, fecha) {
+        try {
+            const datos = JSON.parse(localStorage.getItem(claveLista(grupoId, fecha)) || 'null');
+            return datos && datos.marcas && Object.keys(datos.marcas).length ? datos : null;
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function guardarBorradorLista(p) {
+        try { localStorage.setItem(claveLista(p.grupoId, p.fecha), JSON.stringify({ marcas: p.marcas, en: Date.now() })); } catch (error) { /* lleno o bloqueado */ }
+    }
+
+    function borrarBorradorLista(grupoId, fecha) {
+        try { localStorage.removeItem(claveLista(grupoId, fecha)); } catch (error) { /* nada */ }
+    }
+
+    // Si las marcas quedaron igual a lo guardado en la nube, ya no hace falta el borrador.
+    function actualizarBorradorLista(p) {
+        const clase = claseGuardada(p.grupoId, p.fecha);
+        const guardadas = {};
+        if (clase && clase.estado === 'dictada') (clase.asistencias || []).forEach(a => { guardadas[a.alumno_id] = a.estado; });
+        const ids = alumnosDelGrupo(p.grupoId).map(a => a.id);
+        const iguales = clase && clase.estado === 'dictada' && ids.every(id => (guardadas[id] || '') === (p.marcas[id] || ''));
+        if (iguales || !Object.keys(p.marcas).length) {
+            borrarBorradorLista(p.grupoId, p.fecha);
+            if (iguales) p.origen = 'guardada';
+        } else {
+            guardarBorradorLista(p);
+        }
+    }
+
+    function limpiarBorradoresViejos() {
+        try {
+            const limite = Date.now() - DIAS_BORRADOR * 86400000;
+            const claves = [];
+            for (let i = 0; i < localStorage.length; i++) claves.push(localStorage.key(i));
+            claves.forEach(clave => {
+                if (!clave || !(clave.startsWith(PREFIJO_LISTA) || clave === BORRADOR_ALUMNO)) return;
+                let datos = null;
+                try { datos = JSON.parse(localStorage.getItem(clave)); } catch (error) { datos = null; }
+                if (!datos || !datos.en || datos.en < limite) localStorage.removeItem(clave);
+            });
+        } catch (error) { /* nada */ }
+    }
+
+    let temporizadorBorrador = null;
+    function guardarBorradorAlumno() {
+        const f = est.form;
+        if (!f || f.tipo !== 'alumno' || f.id) return;
+        clearTimeout(temporizadorBorrador);
+        temporizadorBorrador = setTimeout(() => {
+            const d = f.datos;
+            const vacio = !['nombres', 'apellidos', 'documento', 'fecha_nacimiento', 'celular', 'salud', 'notas'].some(c => String(d[c] || '').trim())
+                && !f.apoderados.some(ap => [ap.nombre, ap.documento, ap.celular].some(v => String(v || '').trim()))
+                && !f.grupos.length;
+            try {
+                if (vacio) localStorage.removeItem(BORRADOR_ALUMNO);
+                else localStorage.setItem(BORRADOR_ALUMNO, JSON.stringify({ datos: d, apoderados: f.apoderados, grupos: f.grupos, en: Date.now() }));
+            } catch (error) { /* nada */ }
+        }, 400);
+    }
+
+    function leerBorradorAlumno() {
+        try {
+            const datos = JSON.parse(localStorage.getItem(BORRADOR_ALUMNO) || 'null');
+            if (!datos || !datos.datos || !Array.isArray(datos.apoderados)) return null;
+            return datos;
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function borrarBorradorAlumno() {
+        clearTimeout(temporizadorBorrador);
+        try { localStorage.removeItem(BORRADOR_ALUMNO); } catch (error) { /* nada */ }
+    }
+
+    // ---------- Dibujar ----------
+
+    function rutaActual() {
+        const limpio = location.hash.replace(/^#\/?/, '');
+        const partes = limpio.split('/').map(p => {
+            try { return decodeURIComponent(p); } catch (error) { return p; }
+        });
+        return { vista: partes[0] || 'asistencia', partes: partes.slice(1) };
+    }
+
+    function recordarFoco() {
+        const el = document.activeElement;
+        if (!el || el === document.body || !app.contains(el)) return null;
+        const clave = el.getAttribute('data-foco') || (el.id ? '#' + el.id : null);
+        if (!clave) return null;
+        let inicio = null;
+        let fin = null;
+        try { inicio = el.selectionStart; fin = el.selectionEnd; } catch (error) { /* sin cursor */ }
+        return { clave, inicio, fin };
+    }
+
+    function restaurarFoco(foco) {
+        if (!foco) return;
+        const el = foco.clave.charAt(0) === '#'
+            ? document.getElementById(foco.clave.slice(1))
+            : app.querySelector('[data-foco="' + (window.CSS && CSS.escape ? CSS.escape(foco.clave) : foco.clave) + '"]');
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        if (typeof foco.inicio === 'number' && el.setSelectionRange) {
+            try { el.setSelectionRange(foco.inicio, foco.fin); } catch (error) { /* tipo sin cursor */ }
+        }
+    }
+
+    function pintar() {
+        const foco = recordarFoco();
+        let html;
+        switch (est.fase) {
+            case 'sin_libreria': html = pantallaSinLibreria(); break;
+            case 'conectar': html = pantallaConectar(); break;
+            case 'entrar': html = pantallaEntrar(); break;
+            case 'verificando': html = pantallaCargando('Revisando tu usuario…'); break;
+            case 'cargando': html = pantallaCargando('Cargando alumnos y horarios…'); break;
+            case 'sin_permiso': html = pantallaSinPermiso(); break;
+            case 'error_carga': html = pantallaErrorCarga(); break;
+            case 'listo': html = pantallaApp(); break;
+            default: html = pantallaCargando('Cargando la academia…');
+        }
+        app.innerHTML = html;
+        restaurarFoco(foco);
+    }
+
+    function pantallaApp() {
+        const { vista, partes } = rutaActual();
+        let v;
+        switch (vista) {
+            case 'pasar': v = vistaPasar(partes[0], partes[1]); break;
+            case 'mes': v = vistaMes(partes[0], partes[1]); break;
+            case 'alumnos': v = vistaAlumnos(); break;
+            case 'alumno': v = vistaFicha(partes[0]); break;
+            case 'nuevo': v = vistaFormAlumno(null, partes[0]); break;
+            case 'editar': v = vistaFormAlumno(partes[0]); break;
+            case 'horarios': v = vistaHorarios(); break;
+            case 'horario': v = vistaGrupo(partes[0]); break;
+            case 'nuevo-horario': v = vistaFormGrupo(null); break;
+            case 'editar-horario': v = vistaFormGrupo(partes[0]); break;
+            case 'cuenta': v = vistaCuenta(); break;
+            default: v = vistaAsistencia(partes[0]);
+        }
+        return v.html + (v.sinNav ? '' : navInferior(v.tab));
+    }
+
+    function navInferior(activa) {
+        const pestanas = [
+            ['asistencia', '#asistencia', 'clipboard-check', 'Asistencia'],
+            ['mes', '#mes', 'table', 'Lista del mes'],
+            ['alumnos', '#alumnos', 'users', 'Alumnos'],
+            ['horarios', '#horarios', 'calendar-clock', 'Horarios']
+        ];
+        return '<nav class="nav-inferior" aria-label="Secciones">' + pestanas.map(([id, href, ic, texto]) =>
+            '<a href="' + href + '"' + (id === activa ? ' aria-current="page"' : '') + '>' + icono(ic) + '<span>' + texto + '</span></a>').join('') + '</nav>';
+    }
+
+    function cabecera(titulo, opciones) {
+        const o = opciones || {};
+        const sobretitulo = o.sobretitulo === undefined ? 'Academia' : o.sobretitulo;
+        const cuenta = o.sinCuenta ? '' : '<a class="boton-cuenta" href="#cuenta" aria-label="Mi cuenta: ' + esc(est.usuario.nombre) + '">' + esc(inicialesNombre(est.usuario.nombre)) + '</a>';
+        return '<header class="cabecera">'
+            + (o.volver ? '<a class="volver" href="' + esc(o.volver.href) + '">' + icono('chevron-left') + esc(o.volver.texto) + '</a>' : '')
+            + '<div class="cabecera-fila"><div class="cabecera-titulos">'
+            + (sobretitulo ? '<span class="sobretitulo">' + esc(sobretitulo) + '</span>' : '')
+            + '<h1>' + esc(titulo) + '</h1></div>'
+            + '<div class="cabecera-acciones">' + (o.acciones || '') + cuenta + '</div></div>'
+            + (o.extra || '') + '</header>';
+    }
+
+    function botonActualizar() {
+        return '<button type="button" class="boton-icono" data-accion="actualizar" data-foco="actualizar" aria-label="Actualizar datos">'
+            + icono('refresh-cw', est.actualizando ? 'girando' : '') + '</button>';
+    }
+
+    function selectorDeporte(contexto, actual, conTodos) {
+        const opciones = (conTodos ? [['todos', 'Todos']] : []).concat([['natacion', 'Natación'], ['voley', 'Vóley']]);
+        return '<div class="segmentado' + (conTodos ? ' tres' : '') + '" role="group" aria-label="Deporte">' + opciones.map(([valor, texto]) =>
+            '<button type="button" class="seg-' + valor + '" data-accion="deporte" data-contexto="' + contexto + '" data-valor="' + valor + '"'
+            + ' data-foco="dep-' + contexto + '-' + valor + '" aria-pressed="' + (actual === valor) + '">' + texto + '</button>').join('') + '</div>';
+    }
+
+    function noEncontrado(texto, volver) {
+        return {
+            html: cabecera('No encontrado', { volver }) + '<main class="contenido"><div class="vacio"><p>' + esc(texto) + '</p></div></main>',
+            tab: ''
+        };
+    }
+
+    function vacioSinHorarios() {
+        return '<div class="vacio">' + icono('calendar-clock', 'icono-grande') + '<p><strong>Todavía no hay horarios.</strong></p>'
+            + (puedeHorarios()
+                ? '<p>Crea los horarios de natación y vóley para empezar a pasar lista.</p><a class="boton boton-primario" href="#nuevo-horario">' + icono('plus') + 'Crear el primer horario</a>'
+                : '<p>Pide al administrador que cree los horarios.</p>')
+            + '</div>';
+    }
+
+    function botonesContacto(celular) {
+        const numero = L.limpiarCelular(celular);
+        if (!L.celularValido(numero)) return '';
+        return '<div class="botones-fila"><a class="boton boton-secundario boton-chico" href="tel:+51' + numero + '">' + icono('phone') + 'Llamar</a>'
+            + '<a class="boton boton-whatsapp boton-chico" href="https://wa.me/51' + numero + '" target="_blank" rel="noopener">' + icono('message-circle') + 'WhatsApp</a></div>';
+    }
+
+    // ---------- Pantallas sin sesión ----------
+
+    function pantallaSinLibreria() {
+        return '<main class="pantalla-centro"><section class="tarjeta tarjeta-entrar" role="alert">' + icono('cloud-off', 'icono-grande')
+            + '<h1>No se pudo cargar la página</h1>'
+            + '<p>Falta una parte que se descarga de internet. Revisa la señal (datos o WiFi) y vuelve a cargar.</p>'
+            + '<button type="button" class="boton boton-primario boton-ancho" data-accion="recargar">' + icono('refresh-cw') + 'Recargar página</button>'
+            + '</section></main>';
+    }
+
+    function pantallaCargando(texto) {
+        return '<main class="pantalla-centro"><p class="cargando" role="status">' + esc(texto) + '</p></main>';
+    }
+
+    function pantallaConectar() {
+        const { url } = leerConexion();
+        return '<main class="pantalla-centro"><section class="tarjeta tarjeta-entrar">'
+            + '<span class="sobretitulo">Academia</span><h1>Conectar este celular</h1>'
+            + '<p class="texto-2">Se hace una sola vez por celular. Usa la dirección y la clave pública de Supabase '
+            + '(Supabase → Project Settings → API Keys). Si el celular ya usa el sistema de canchas, no hace falta.</p>'
+            + '<form data-form="conectar" class="formulario" novalidate>'
+            + '<div class="campo"><label for="con-url">Dirección (Project URL)</label><input id="con-url" name="url" type="url" autocomplete="off" '
+            + 'autocapitalize="none" spellcheck="false" placeholder="https://xxxx.supabase.co" value="' + esc(url) + '"></div>'
+            + '<div class="campo"><label for="con-key">Clave pública (anon o publishable)</label><textarea id="con-key" name="key" rows="3" '
+            + 'autocomplete="off" autocapitalize="none" spellcheck="false"></textarea></div>'
+            + (est.conectarError ? '<p class="error-texto" role="alert">' + esc(est.conectarError) + '</p>' : '')
+            + '<button type="submit" class="boton boton-primario boton-ancho">Guardar y conectar</button>'
+            + (est.volverDeConectar ? '<button type="button" class="boton boton-texto boton-ancho" data-accion="cancelar-conectar">Cancelar</button>' : '')
+            + '</form></section></main>';
+    }
+
+    function pantallaEntrar() {
+        return '<main class="pantalla-centro"><section class="tarjeta tarjeta-entrar">'
+            + '<span class="sobretitulo">Academia</span><h1>Natación y vóley</h1>'
+            + '<p class="texto-2">Entra con tu correo y tu contraseña.</p>'
+            + '<form data-form="entrar" class="formulario" novalidate>'
+            + '<div class="campo"><label for="correo">Correo</label><input id="correo" name="correo" type="email" inputmode="email" '
+            + 'autocomplete="username" autocapitalize="none" spellcheck="false" data-campo="login.email" value="' + esc(est.loginEmail) + '"></div>'
+            + '<div class="campo"><label for="clave">Contraseña</label><input id="clave" name="clave" type="password" autocomplete="current-password"></div>'
+            + '<label class="check"><input type="checkbox" data-accion="ver-clave" data-objetivo="clave"> Mostrar contraseña</label>'
+            + (est.loginError ? '<p class="error-texto" role="alert">' + esc(est.loginError) + '</p>' : '')
+            + '<button type="submit" class="boton boton-primario boton-ancho" id="boton-entrar">Entrar</button>'
+            + '</form>'
+            + '<p class="texto-2 chico">¿No tienes usuario o te olvidaste la contraseña? Pídeselo al administrador de la academia.</p>'
+            + '</section></main>';
+    }
+
+    function pantallaSinPermiso() {
+        return '<main class="pantalla-centro"><section class="tarjeta tarjeta-entrar">'
+            + '<span class="sobretitulo">Academia</span><h1>Sin permiso</h1>'
+            + '<p>El correo <strong>' + esc(est.email) + '</strong> no tiene permiso para entrar a la academia, o su acceso está desactivado.</p>'
+            + '<p class="texto-2">Pide al administrador que te agregue y vuelve a entrar.</p>'
+            + '<button type="button" class="boton boton-primario boton-ancho" data-accion="salir">' + icono('log-out') + 'Salir</button>'
+            + '</section></main>';
+    }
+
+    function pantallaErrorCarga() {
+        return '<main class="pantalla-centro"><section class="tarjeta tarjeta-entrar" role="alert">' + icono('cloud-off', 'icono-grande')
+            + '<h1>No se pudo cargar</h1><p>' + esc(est.errorCarga) + '</p>'
+            + '<button type="button" class="boton boton-primario boton-ancho" data-accion="reintentar">' + icono('refresh-cw') + 'Intentar otra vez</button>'
+            + (est.email ? '<button type="button" class="boton boton-texto boton-ancho" data-accion="salir">Salir</button>' : '')
+            + '</section></main>';
+    }
+
+    // ---------- Asistencia: clases del día ----------
+
+    function vistaAsistencia(fechaRuta) {
+        const hoyISO = hoy();
+        const fecha = L.esFecha(fechaRuta) ? fechaRuta : hoyISO;
+        const deporte = est.deporte.asistencia;
+        const etiqueta = fecha === hoyISO ? 'Hoy' : fecha === L.sumarDias(hoyISO, -1) ? 'Ayer' : fecha === L.sumarDias(hoyISO, 1) ? 'Mañana' : '';
+        const extra = '<div class="fecha-nav">'
+            + '<a class="boton-icono" href="#asistencia/' + L.sumarDias(fecha, -1) + '" aria-label="Día anterior" data-foco="dia-anterior">' + icono('chevron-left') + '</a>'
+            + '<div class="fecha-actual">' + (etiqueta ? '<strong>' + etiqueta + '</strong>' : '') + '<span>' + esc(primeraMayuscula(L.fechaLarga(fecha))) + '</span></div>'
+            + '<a class="boton-icono" href="#asistencia/' + L.sumarDias(fecha, 1) + '" aria-label="Día siguiente" data-foco="dia-siguiente">' + icono('chevron-right') + '</a>'
+            + '</div>'
+            + (fecha !== hoyISO ? '<a class="enlace-hoy" href="#asistencia">Volver a hoy</a>' : '')
+            + selectorDeporte('asistencia', deporte, true);
+        const activos = est.grupos.filter(g => g.activo);
+        const datos = datosDelMes(mesDe(fecha));
+        let cuerpo;
+        if (!est.grupos.length) {
+            cuerpo = vacioSinHorarios();
+        } else if (datos.estado !== 'listo') {
+            cuerpo = bloqueMesNoListo(datos, mesDe(fecha));
+        } else {
+            const clasesDia = datos.clases.filter(c => c.fecha === fecha);
+            const dia = L.diaSemana(fecha);
+            const conClase = est.grupos.filter(g => (g.activo && (g.dias || []).includes(dia)) || clasesDia.some(c => c.grupo_id === g.id));
+            const visibles = conClase.filter(g => deporte === 'todos' || g.deporte === deporte).sort(porHora);
+            if (visibles.length) {
+                cuerpo = '<h2 class="subtitulo">' + plural(visibles.length, 'clase', 'clases') + '</h2>'
+                    + visibles.map(g => tarjetaClase(g, fecha, clasesDia.find(c => c.grupo_id === g.id) || null)).join('');
+            } else {
+                cuerpo = '<div class="vacio">' + icono('calendar-clock', 'icono-grande') + '<p>No hay clases '
+                    + (deporte === 'todos' ? '' : 'de ' + L.DEPORTES[deporte].toLowerCase() + ' ') + 'este día.</p></div>';
+            }
+            const otros = activos.filter(g => !conClase.includes(g) && (deporte === 'todos' || g.deporte === deporte)).sort(porHora);
+            if (fecha <= hoyISO && otros.length) {
+                cuerpo += '<details class="otros"><summary>¿Clase extra o de recuperación? Elige el grupo</summary><div class="lista-enlaces">'
+                    + otros.map(g => '<a href="#pasar/' + g.id + '/' + fecha + '">' + esc(g.nombre) + ' · ' + esc(L.DEPORTES[g.deporte]) + ' · ' + esc(L.rangoHoras(g)) + '</a>').join('')
+                    + '</div></details>';
+            }
+        }
+        return { html: cabecera('Asistencia', { extra, acciones: botonActualizar() }) + '<main class="contenido">' + cuerpo + '</main>', tab: 'asistencia' };
+    }
+
+    function tarjetaClase(grupo, fecha, clase) {
+        const hoyISO = hoy();
+        const estado = L.estadoDelDia({ grupo, clase, fecha, hoy: hoyISO, ahora: minutosAhora() });
+        const tono = { tomada: 'verde', pendiente: 'ambar', olvidada: 'rojo' }[estado.tipo] || 'gris';
+        const alumnos = alumnosDelGrupo(grupo.id);
+        let resumen = plural(alumnos.length, 'alumno', 'alumnos');
+        if (clase && clase.estado === 'dictada') {
+            const vinieron = (clase.asistencias || []).filter(a => a.estado === 'vino').length;
+            const faltaron = (clase.asistencias || []).filter(a => a.estado === 'falto').length;
+            resumen = conteo(vinieron, faltaron);
+        }
+        const borrador = leerBorradorLista(grupo.id, fecha);
+        let boton = '';
+        if (fecha <= hoyISO) {
+            const texto = clase ? 'Ver o corregir la lista' : 'Pasar lista';
+            const primario = !clase && (estado.tipo === 'pendiente' || estado.tipo === 'olvidada');
+            boton = '<a class="boton ' + (primario ? 'boton-primario' : 'boton-secundario') + '" href="#pasar/' + grupo.id + '/' + fecha + '">' + texto + '</a>';
+        }
+        return '<article class="tarjeta tarjeta-clase borde-' + grupo.deporte + '">'
+            + '<div class="fila-entre"><span class="hora-grande">' + esc(L.horaCorta(grupo.hora_inicio)) + '</span>'
+            + '<span class="pildora pildora-' + tono + '">' + esc(estado.texto) + '</span></div>'
+            + '<span class="titulo-tarjeta">' + esc(grupo.nombre) + ' <span class="texto-deporte deporte-' + grupo.deporte + '">' + L.DEPORTES[grupo.deporte] + '</span></span>'
+            + '<span class="texto-2">' + icono('clock') + esc(L.rangoHoras(grupo)) + (grupo.profesor ? ' · ' + esc(grupo.profesor) : '') + '</span>'
+            + '<span class="texto-3">' + esc(resumen) + '</span>'
+            + (borrador ? '<span class="nota tono-ambar">' + icono('triangle-alert') + ' Tienes marcas sin guardar en este celular</span>' : '')
+            + boton + '</article>';
+    }
+
+    // ---------- Pasar lista ----------
+
+    function prepararPasar(grupo, fecha, clase) {
+        const clave = grupo.id + '|' + fecha;
+        if (est.pasar && est.pasar.clave === clave) return est.pasar;
+        const borrador = leerBorradorLista(grupo.id, fecha);
+        const marcas = {};
+        let origen = 'nueva';
+        if (borrador) {
+            Object.assign(marcas, borrador.marcas);
+            origen = 'borrador';
+        } else if (clase && clase.estado === 'dictada') {
+            (clase.asistencias || []).forEach(a => { marcas[a.alumno_id] = a.estado; });
+            origen = 'guardada';
+        }
+        est.pasar = {
+            clave, grupoId: grupo.id, fecha, marcas, origen,
+            modo: clase && clase.estado === 'suspendida' && !borrador ? 'suspendida' : 'lista',
+            intento: false, guardando: false, error: '', motivo: '', resultado: null
+        };
+        return est.pasar;
+    }
+
+    function vistaPasar(grupoId, fechaRuta) {
+        const hoyISO = hoy();
+        const fecha = L.esFecha(fechaRuta) ? fechaRuta : hoyISO;
+        const volver = { href: fecha === hoyISO ? '#asistencia' : '#asistencia/' + fecha, texto: 'Asistencia' };
+        const grupo = grupoPorId(grupoId);
+        if (!grupo) return noEncontrado('No se encontró ese horario.', volver);
+        const encabezado = cabecera('Pasar lista', { volver, sobretitulo: L.DEPORTES[grupo.deporte] });
+        const tarjetaGrupo = '<section class="tarjeta borde-' + grupo.deporte + '">'
+            + '<h2 class="titulo-grupo">' + esc(grupo.nombre) + '</h2>'
+            + '<span class="texto-2">' + esc(primeraMayuscula(L.fechaLarga(fecha))) + ' · ' + esc(L.rangoHoras(grupo)) + '</span>'
+            + (grupo.profesor ? '<span class="texto-2">' + icono('circle-user') + esc(grupo.profesor) + '</span>' : '')
+            + '</section>';
+        const envolver = (cuerpo, barra) => ({
+            html: encabezado + '<main class="contenido' + (barra ? ' con-barra' : '') + '">' + tarjetaGrupo + cuerpo + '</main>' + (barra || ''),
+            sinNav: Boolean(barra),
+            tab: 'asistencia'
+        });
+        if (fecha > hoyISO) return envolver('<div class="vacio"><p>Esta clase todavía no pasa. Podrás pasar lista ese día.</p></div>');
+        const datos = datosDelMes(mesDe(fecha));
+        if (datos.estado !== 'listo') return envolver(bloqueMesNoListo(datos, mesDe(fecha)));
+
+        const clase = claseGuardada(grupo.id, fecha);
+        const p = prepararPasar(grupo, fecha, clase);
+        const alumnos = alumnosDelGrupo(grupo.id);
+        const lista = listaDelGrupo(grupo, mesDe(fecha), datos, alumnos);
+
+        if (p.modo === 'guardada') return envolver(vistaListaGuardada(p, grupo, alumnos, lista));
+        if (p.modo === 'suspendida') {
+            return envolver('<section class="tarjeta"><span class="pildora pildora-gris">No hubo clase</span>'
+                + '<p>' + (clase && clase.motivo ? 'Motivo: <strong>' + esc(clase.motivo) + '</strong>. ' : '')
+                + (clase ? 'Lo guardó ' + esc(nombreUsuario(clase.actualizado_por)) + ' ' + esc(cuandoFue(clase.actualizado_en)) + '.' : '') + '</p>'
+                + '<button type="button" class="boton boton-secundario" data-accion="pasar-igual">Sí hubo clase: pasar lista</button></section>');
+        }
+        if (p.modo === 'suspender') {
+            const motivos = MOTIVOS.comunes.concat(MOTIVOS[grupo.deporte]);
+            const cuerpo = '<section class="tarjeta"><h2 class="subtitulo">No hubo clase</h2>'
+                + '<p>Se guardará que el ' + esc(L.fechaLarga(fecha)) + ' no hubo clase de ' + esc(grupo.nombre) + '. No cuenta como falta para nadie.</p>'
+                + '<div class="chips" role="group" aria-label="Motivos frecuentes">' + motivos.map(m =>
+                    '<button type="button" class="chip" data-accion="motivo" data-valor="' + esc(m) + '" data-foco="motivo-' + esc(m) + '" aria-pressed="' + (p.motivo === m) + '">' + esc(m) + '</button>').join('') + '</div>'
+                + '<div class="campo"><label for="motivo">Motivo</label><input id="motivo" type="text" data-campo="motivo" maxlength="80" '
+                + 'placeholder="Ej.: feriado, lluvia" value="' + esc(p.motivo) + '"></div></section>';
+            const barra = '<div class="barra-accion">' + (p.error ? '<p class="error-texto" role="alert">' + esc(p.error) + '</p>' : '')
+                + '<div class="botones-fila"><button type="button" class="boton boton-secundario" data-accion="cancelar-suspender">Cancelar</button>'
+                + '<button type="button" class="boton boton-primario" data-accion="guardar-suspendida" data-foco="guardar-suspendida"' + (p.guardando ? ' disabled' : '') + '>'
+                + (p.guardando ? 'Guardando…' : 'Guardar') + '</button></div></div>';
+            return envolver(cuerpo, barra);
+        }
+
+        if (!alumnos.length) {
+            return envolver('<div class="vacio"><p>Este grupo todavía no tiene alumnos.</p>'
+                + (puedeAlumnos() ? '<a class="boton boton-primario" href="#nuevo/' + grupo.id + '">' + icono('user-plus') + 'Inscribir alumno</a>' : '') + '</div>'
+                + '<button type="button" class="boton boton-texto" data-accion="suspender">¿No hubo clase? (feriado, lluvia…)</button>');
+        }
+
+        const marcadas = alumnos.filter(a => p.marcas[a.id]).length;
+        const vinieron = alumnos.filter(a => p.marcas[a.id] === 'vino').length;
+        const faltaron = alumnos.filter(a => p.marcas[a.id] === 'falto').length;
+        let aviso = '';
+        if (p.origen === 'borrador') {
+            aviso = '<div class="nota-caja nota-ambar" role="status">' + icono('triangle-alert') + '<span>Estas marcas todavía no se guardaron en la nube. Revísalas y toca «Guardar lista».</span></div>';
+        } else if (clase && clase.estado === 'dictada') {
+            aviso = '<div class="nota-caja nota-verde">' + icono('check') + '<span>Lista guardada por ' + esc(nombreUsuario(clase.actualizado_por)) + ' '
+                + esc(cuandoFue(clase.actualizado_en)) + '. Si corriges algo, vuelve a guardar.</span></div>';
+        }
+        const nombres = nombresVisibles(alumnos);
+        const filas = alumnos.map((alumno, i) => filaPasar(alumno, i, p, lista, fecha, nombres)).join('');
+        const faltan = alumnos.filter(a => !p.marcas[a.id]);
+        const error = p.intento && faltan.length ? 'Falta marcar a ' + L.listaNombres(faltan.map(a => nombres.get(a.id))) + '.' : p.error;
+        const cuerpo = aviso
+            + '<div class="fila-entre progreso"><strong aria-live="polite">Marcaste ' + marcadas + ' de ' + alumnos.length + '</strong>'
+            + '<span class="texto-2">' + conteo(vinieron, faltaron) + '</span></div>'
+            + (marcadas < alumnos.length ? '<button type="button" class="boton boton-secundario" data-accion="resto-vino" data-foco="resto-vino">' + icono('check') + 'Los demás vinieron</button>' : '')
+            + '<ol class="lista-pasar" aria-label="Alumnos de ' + esc(grupo.nombre) + '">' + filas + '</ol>'
+            + '<button type="button" class="boton boton-texto" data-accion="suspender" data-foco="suspender">¿No hubo clase? (feriado, lluvia…)</button>';
+        const barra = '<div class="barra-accion">'
+            + (error ? '<p class="error-texto" role="alert" id="error-lista">' + esc(error) + '</p>' : '')
+            + '<button type="button" class="boton boton-primario boton-ancho" data-accion="guardar-lista" data-foco="guardar-lista"' + (p.guardando ? ' disabled' : '') + '>'
+            + (p.guardando ? 'Guardando…' : 'Guardar lista') + '</button></div>';
+        return envolver(cuerpo, barra);
+    }
+
+    function filaPasar(alumno, indice, p, lista, fecha, nombres) {
+        const marca = p.marcas[alumno.id] || '';
+        const previo = L.historialPrevio(lista, alumno.id, fecha);
+        const nota = marca === 'falto' ? L.notaConFaltaDeHoy(previo) : L.notaPrevia(previo);
+        const sinMarcar = p.intento && !marca;
+        return '<li class="fila-pasar' + (sinMarcar ? ' sin-marcar' : '') + '">'
+            + '<span class="numero" aria-hidden="true">' + (indice + 1) + '</span>'
+            + '<span class="fila-texto"><span class="nombre">' + esc(nombres.get(alumno.id)) + '</span>'
+            + '<span class="nota tono-' + (sinMarcar ? 'ambar' : nota.tono) + '">' + esc(sinMarcar ? 'Falta marcar' : nota.texto) + '</span></span>'
+            + '<span class="botones-marca" role="group" aria-label="' + esc(L.nombreCompleto(alumno)) + '">'
+            + botonMarca(alumno.id, 'vino', marca) + botonMarca(alumno.id, 'falto', marca)
+            + '</span></li>';
+    }
+
+    function botonMarca(alumnoId, valor, marca) {
+        return '<button type="button" class="marca marca-' + valor + '" data-accion="marcar" data-alumno="' + alumnoId + '" data-valor="' + valor + '"'
+            + ' data-foco="marca-' + alumnoId + '-' + valor + '" aria-pressed="' + (marca === valor) + '">' + (valor === 'vino' ? 'Vino' : 'Faltó') + '</button>';
+    }
+
+    function vistaListaGuardada(p, grupo, alumnos, lista) {
+        const botones = '<div class="botones-columna">'
+            + '<a class="boton boton-primario" href="' + (p.fecha === hoy() ? '#asistencia' : '#asistencia/' + p.fecha) + '">Volver a Asistencia</a>'
+            + '<button type="button" class="boton boton-secundario" data-accion="corregir">' + icono('pencil') + 'Corregir</button>'
+            + '<a class="boton boton-secundario" href="#mes/' + grupo.id + '/' + mesDe(p.fecha) + '">' + icono('table') + 'Ver la lista del mes</a></div>';
+        if (p.resultado.estado === 'suspendida') {
+            return '<section class="tarjeta tarjeta-exito" role="status">' + icono('check', 'icono-grande') + '<h2>Guardado: no hubo clase</h2>'
+                + (p.resultado.motivo ? '<p>' + esc(p.resultado.motivo) + '</p>' : '') + '</section>' + botones;
+        }
+        const estados = new Map(p.resultado.marcas.map(m => [m.alumno_id, m.estado]));
+        const faltaron = alumnos.filter(a => estados.get(a.id) === 'falto');
+        const vinieron = p.resultado.marcas.filter(m => m.estado === 'vino').length;
+        let html = '<section class="tarjeta tarjeta-exito" role="status">' + icono('check', 'icono-grande') + '<h2>Lista guardada</h2>'
+            + '<p>' + conteo(vinieron, faltaron.length) + '</p></section>';
+        if (faltaron.length) {
+            html += '<h2 class="subtitulo">' + (faltaron.length === 1 ? 'Faltó' : 'Faltaron') + '</h2><p class="texto-2">Si quieres, avisa a la familia por WhatsApp.</p>'
+                + '<ul class="lista-tarjetas">' + faltaron.map(alumno => {
+                    const nota = L.notaConFaltaDeHoy(L.historialPrevio(lista, alumno.id, p.fecha));
+                    const contacto = L.contactoDe(alumno);
+                    const enlace = contacto ? L.enlaceWhatsApp(contacto.celular, L.mensajeFalta({ alumno, contacto, grupo, fecha: p.fecha, hoy: hoy() })) : '';
+                    return '<li class="tarjeta"><div class="fila-entre"><strong>' + esc(L.nombreCompleto(alumno)) + '</strong>'
+                        + '<span class="nota tono-' + nota.tono + '">' + esc(nota.texto) + '</span></div>'
+                        + (enlace
+                            ? '<a class="boton boton-whatsapp" href="' + esc(enlace) + '" target="_blank" rel="noopener">' + icono('message-circle') + 'Avisar a ' + esc(contacto.etiqueta) + '</a>'
+                            : '<span class="texto-2">No tiene celular registrado.</span>')
+                        + '</li>';
+                }).join('') + '</ul>';
+        }
+        return html + botones;
+    }
+
+    function marcar(alumnoId, valor) {
+        const p = est.pasar;
+        if (!p || p.guardando) return;
+        if (p.marcas[alumnoId] === valor) delete p.marcas[alumnoId];
+        else p.marcas[alumnoId] = valor;
+        p.error = '';
+        actualizarBorradorLista(p);
+        pintar();
+    }
+
+    function restoVino() {
+        const p = est.pasar;
+        if (!p || p.guardando) return;
+        alumnosDelGrupo(p.grupoId).forEach(a => { if (!p.marcas[a.id]) p.marcas[a.id] = 'vino'; });
+        p.error = '';
+        actualizarBorradorLista(p);
+        pintar();
+    }
+
+    async function guardarLista(estado) {
+        const p = est.pasar;
+        if (!p || p.guardando) return;
+        const grupo = grupoPorId(p.grupoId);
+        const alumnos = alumnosDelGrupo(p.grupoId);
+        if (estado === 'dictada' && alumnos.some(a => !p.marcas[a.id])) {
+            p.intento = true;
+            pintar();
+            const primero = app.querySelector('.sin-marcar');
+            if (primero) primero.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            return;
+        }
+        if (estado === 'suspendida' && !p.motivo.trim()) {
+            p.error = 'Elige o escribe el motivo.';
+            pintar();
+            return;
+        }
+        const marcas = estado === 'dictada' ? alumnos.map(a => ({ alumno_id: a.id, estado: p.marcas[a.id] })) : [];
+        const motivo = estado === 'suspendida' ? p.motivo.trim() : null;
+        p.guardando = true;
+        p.error = '';
+        pintar();
+        let respuesta;
+        try {
+            respuesta = await conTiempo(est.sb.rpc('academia_guardar_lista', {
+                p_grupo: p.grupoId, p_fecha: p.fecha, p_estado: estado, p_motivo: motivo, p_marcas: marcas
+            }));
+        } catch (error) {
+            respuesta = { error };
+        }
+        p.guardando = false;
+        const guardada = Array.isArray(respuesta.data) ? respuesta.data[0] : respuesta.data;
+        if (respuesta.error || !guardada) {
+            p.error = 'No se guardó. ' + mensajeError(respuesta.error || 'sin respuesta') + (estado === 'dictada' ? ' Tus marcas siguen en este celular.' : '');
+            if (est.pasar === p) pintar();
+            return;
+        }
+        // Actualiza el mes en memoria sin volver a descargarlo.
+        const anterior = claseGuardada(p.grupoId, p.fecha);
+        const otras = anterior && estado === 'dictada' ? (anterior.asistencias || []).filter(a => !marcas.some(m => m.alumno_id === a.alumno_id)) : [];
+        const nueva = Object.assign({}, guardada, { asistencias: otras.concat(marcas) });
+        const datos = est.meses[mesDe(p.fecha)];
+        if (datos && datos.estado === 'listo') {
+            datos.clases = datos.clases.filter(c => !(c.grupo_id === p.grupoId && c.fecha === p.fecha)).concat(nueva);
+        }
+        borrarBorradorLista(p.grupoId, p.fecha);
+        p.origen = 'guardada';
+        p.intento = false;
+        p.modo = 'guardada';
+        p.resultado = { estado, marcas, motivo };
+        avisar(estado === 'dictada' ? 'Lista guardada' : 'Guardado: no hubo clase');
+        if (est.pasar === p) {
+            pintar();
+            window.scrollTo(0, 0);
+        }
+        if (grupo && !grupo.activo) avisar('Lista guardada (el horario está desactivado)');
+    }
+
+    // ---------- Lista del mes ----------
+
+    function vistaMes(grupoIdRuta, mesRuta) {
+        const hoyISO = hoy();
+        const mes = /^\d{4}-\d{2}$/.test(mesRuta || '') ? mesRuta : mesDe(hoyISO);
+        const activos = L.ordenarGrupos(est.grupos.filter(g => g.activo));
+        const grupo = grupoPorId(grupoIdRuta) || grupoPorId(est.ultimoGrupoMes) || activos[0] || null;
+        if (!grupo) return { html: cabecera('Lista del mes') + '<main class="contenido">' + vacioSinHorarios() + '</main>', tab: 'mes' };
+        est.ultimoGrupoMes = grupo.id;
+        const delDeporte = activos.filter(g => g.deporte === grupo.deporte);
+        if (!grupo.activo) delDeporte.push(grupo);
+        const extra = selectorDeporte('mes', grupo.deporte, false)
+            + '<div class="chips-desplazables" role="group" aria-label="Grupo">' + delDeporte.map(g =>
+                '<a class="chip" href="#mes/' + g.id + '/' + mes + '"' + (g.id === grupo.id ? ' aria-current="true"' : '') + '>'
+                + esc(g.nombre) + ' · ' + esc(L.horaCorta(g.hora_inicio)) + (g.activo ? '' : ' (desactivado)') + '</a>').join('') + '</div>'
+            + '<div class="fecha-nav">'
+            + '<a class="boton-icono" href="#mes/' + grupo.id + '/' + L.moverMes(mes, -1) + '" aria-label="Mes anterior">' + icono('chevron-left') + '</a>'
+            + '<div class="fecha-actual"><strong>' + esc(primeraMayuscula(L.nombreMes(mes))) + '</strong></div>'
+            + '<a class="boton-icono" href="#mes/' + grupo.id + '/' + L.moverMes(mes, 1) + '" aria-label="Mes siguiente">' + icono('chevron-right') + '</a></div>';
+        const datos = datosDelMes(mes);
+        let cuerpo = '<p class="texto-2">' + esc(L.textoDias(grupo.dias)) + ' · ' + esc(L.rangoHoras(grupo)) + (grupo.profesor ? ' · ' + esc(grupo.profesor) : '') + '</p>';
+        if (datos.estado !== 'listo') {
+            cuerpo += bloqueMesNoListo(datos, mes);
+        } else {
+            const lista = listaDelGrupo(grupo, mes, datos);
+            const dictadas = lista.columnas.filter(c => c.estado === 'dictada').length;
+            cuerpo += '<div class="estadisticas">'
+                + estadistica(lista.porcentaje === null ? '—' : lista.porcentaje + ' %', 'asistencia')
+                + estadistica(String(lista.totalFaltas), lista.totalFaltas === 1 ? 'falta' : 'faltas')
+                + estadistica(String(dictadas), dictadas === 1 ? 'clase con lista' : 'clases con lista') + '</div>'
+                + tablaMes(grupo, lista, mes) + pendientesMes(grupo, lista) + alertasMes(grupo, lista)
+                + '<button type="button" class="boton boton-secundario" data-accion="excel-mes" data-mes="' + mes + '">' + icono('download')
+                + 'Descargar Excel de ' + esc(L.nombreMes(mes)) + '</button>';
+        }
+        return { html: cabecera('Lista del mes', { extra, acciones: botonActualizar() }) + '<main class="contenido">' + cuerpo + '</main>', tab: 'mes' };
+    }
+
+    function estadistica(valor, texto) {
+        return '<div class="estadistica"><span class="estadistica-valor">' + esc(valor) + '</span><span class="estadistica-texto">' + esc(texto) + '</span></div>';
+    }
+
+    function celdaMes(estado) {
+        const [simbolo, texto] = CELDAS[estado];
+        return '<td class="celda celda-' + estado + '"><span aria-hidden="true">' + simbolo + '</span><span class="sr">' + texto + '</span></td>';
+    }
+
+    function tablaMes(grupo, lista, mes) {
+        const hoyISO = hoy();
+        if (!lista.columnas.length) {
+            return '<div class="vacio"><p>' + (mes > mesDe(hoyISO) ? 'Este mes todavía no empieza.' : 'Este grupo no tuvo clases este mes.') + '</p></div>';
+        }
+        if (!lista.filas.length) return '<div class="vacio"><p>Este grupo no tiene alumnos.</p></div>';
+        const cabezas = lista.columnas.map(c => {
+            const texto = '<span class="dia-semana">' + c.diaMini + '</span><span class="dia-numero">' + c.dia + '</span>';
+            const contenido = c.fecha <= hoyISO
+                ? '<a href="#pasar/' + grupo.id + '/' + c.fecha + '" aria-label="' + esc(primeraMayuscula(L.fechaLarga(c.fecha))) + ': pasar o corregir la lista">' + texto + '</a>'
+                : texto;
+            return '<th scope="col" class="col-dia' + (c.esHoy ? ' es-hoy' : '') + '">' + contenido + '</th>';
+        }).join('');
+        const filas = lista.filas.map(f => '<tr><th scope="row" class="col-alumno"><a href="#alumno/' + f.alumno.id + '">' + esc(L.nombreCorto(f.alumno)) + '</a>'
+            + (f.alumno.activo ? '' : ' <span class="texto-2 chico">(de baja)</span>') + '</th>'
+            + f.celdas.map(celdaMes).join('')
+            + '<td class="col-faltas' + (f.faltas >= 2 ? ' faltas-alerta' : '') + '">' + f.faltas + '</td></tr>').join('');
+        const pie = '<tr><th scope="row" class="col-alumno">Vinieron</th>' + lista.totales.map(t => '<td class="total">' + (t === null ? '' : t) + '</td>').join('') + '<td></td></tr>';
+        return '<div class="tabla-contenedor" role="region" aria-label="Lista de ' + esc(grupo.nombre) + ', ' + esc(L.nombreMes(mes)) + '" tabindex="0">'
+            + '<table class="tabla-mes"><thead><tr><th scope="col" class="col-alumno">Alumno</th>' + cabezas + '<th scope="col" class="col-faltas">Faltas</th></tr></thead>'
+            + '<tbody>' + filas + '</tbody><tfoot>' + pie + '</tfoot></table></div>'
+            + '<p class="leyenda"><span class="celda-vino">✓</span> vino · <span class="celda-falto">F</span> faltó · <span class="celda-suspendida">—</span> no hubo clase · '
+            + '<span class="celda-pendiente">·</span> no se pasó lista. Toca un día para pasar o corregir esa lista.</p>';
+    }
+
+    function pendientesMes(grupo, lista) {
+        const hoyISO = hoy();
+        const pendientes = lista.pendientes.filter(f => f < hoyISO || minutosAhora() >= L.minutos(grupo.hora_fin));
+        if (!pendientes.length) return '';
+        return '<div class="nota-caja nota-ambar">' + icono('triangle-alert') + '<div><strong>No se pasó lista:</strong> '
+            + pendientes.map(f => '<a href="#pasar/' + grupo.id + '/' + f + '">' + esc(f === hoyISO ? 'hoy' : L.fechaLarga(f)) + '</a>').join(', ') + '</div></div>';
+    }
+
+    function alertasMes(grupo, lista) {
+        const conFaltas = lista.filas.filter(f => f.faltas >= 2).sort((a, b) => b.racha - a.racha || b.faltas - a.faltas);
+        if (!conFaltas.length) return '';
+        return '<h2 class="subtitulo">Para avisar a la familia</h2><ul class="lista-tarjetas">' + conFaltas.map(f => {
+            const dias = L.listaNombres(f.faltasFechas.map(x => String(Number(x.slice(8)))));
+            const seguidas = f.racha >= 2 ? (f.racha === f.faltas ? ', seguidas' : ', las últimas ' + f.racha + ' seguidas') : '';
+            const contacto = L.contactoDe(f.alumno);
+            const enlace = contacto ? L.enlaceWhatsApp(contacto.celular, L.mensajeFaltasDelMes({ alumno: f.alumno, contacto, grupo, fechas: f.faltasFechas })) : '';
+            return '<li class="tarjeta"><strong>' + esc(L.nombreCompleto(f.alumno)) + '</strong>'
+                + '<span class="nota tono-' + (f.racha >= 2 ? 'rojo' : 'ambar') + '">' + f.faltas + ' faltas (el ' + esc(dias) + ')' + esc(seguidas) + '</span>'
+                + (enlace
+                    ? '<a class="boton boton-whatsapp" href="' + esc(enlace) + '" target="_blank" rel="noopener">' + icono('message-circle') + 'Avisar a ' + esc(contacto.etiqueta) + '</a>'
+                    : '<span class="texto-2">No tiene celular registrado.</span>')
+                + '</li>';
+        }).join('') + '</ul>';
+    }
+
+    // ---------- Alumnos ----------
+
+    function vistaAlumnos() {
+        const acciones = (puedeAlumnos() ? '<a class="boton boton-primario boton-chico" href="#nuevo">' + icono('user-plus') + 'Nuevo</a>' : '') + botonActualizar();
+        const extra = '<div class="buscador">' + icono('search') + '<label class="sr" for="buscar">Buscar por nombre o documento</label>'
+            + '<input id="buscar" type="search" data-campo="busqueda" placeholder="Buscar por nombre o DNI" autocomplete="off" value="' + esc(est.busqueda) + '"></div>'
+            + selectorDeporte('alumnos', est.deporte.alumnos, true)
+            + '<div class="chips"><button type="button" class="chip" data-accion="solo-faltas" data-foco="solo-faltas" aria-pressed="' + est.soloConFaltas + '">Con faltas este mes</button></div>';
+        return {
+            html: cabecera('Alumnos', { extra, acciones }) + '<main class="contenido"><div id="resultado-alumnos" class="botones-columna">' + listaAlumnosHTML() + '</div></main>',
+            tab: 'alumnos'
+        };
+    }
+
+    function listaAlumnosHTML() {
+        if (!est.alumnos.length) {
+            return '<div class="vacio">' + icono('users', 'icono-grande') + '<p><strong>Todavía no hay alumnos.</strong></p>'
+                + (puedeAlumnos()
+                    ? (est.grupos.some(g => g.activo) ? '<a class="boton boton-primario" href="#nuevo">' + icono('user-plus') + 'Registrar el primer alumno</a>' : '<p>Primero hay que crear los horarios.</p>')
+                    : '') + '</div>';
+        }
+        const faltas = faltasDelMes(mesDe(hoy()));
+        const consulta = L.normalizar(est.busqueda);
+        const deporte = est.deporte.alumnos;
+        const delEstado = est.alumnos.filter(a => Boolean(a.activo) !== est.verBajas);
+        const filtrados = L.ordenarAlumnos(delEstado.filter(a => {
+            if (deporte !== 'todos' && !gruposDelAlumno(a).some(g => g.deporte === deporte)) return false;
+            if (est.soloConFaltas && !((faltas.get(a.id) || {}).faltas)) return false;
+            if (consulta) {
+                const texto = L.normalizar(L.nombreCompleto(a) + ' ' + a.documento);
+                if (!consulta.split(/\s+/).every(parte => texto.includes(parte))) return false;
+            }
+            return true;
+        }));
+        const bajas = est.alumnos.filter(a => !a.activo).length;
+        let html = est.verBajas ? '<div class="nota-caja nota-gris">' + icono('user-x') + '<span>Mostrando alumnos dados de baja.</span></div>' : '';
+        html += '<p class="contador">' + (filtrados.length === delEstado.length
+            ? plural(filtrados.length, 'alumno', 'alumnos')
+            : filtrados.length + ' de ' + plural(delEstado.length, 'alumno', 'alumnos')) + '</p>';
+        html += filtrados.length
+            ? '<ul class="lista-alumnos">' + filtrados.map(a => itemAlumno(a, faltas.get(a.id))).join('') + '</ul>'
+            : '<div class="vacio"><p>No hay alumnos con esa búsqueda.</p></div>';
+        if (bajas || est.verBajas) {
+            html += '<button type="button" class="boton boton-texto" data-accion="ver-bajas" data-foco="ver-bajas">'
+                + (est.verBajas ? 'Volver a los alumnos activos' : 'Ver dados de baja (' + bajas + ')') + '</button>';
+        }
+        if (rol() === 'admin') {
+            html += '<button type="button" class="boton boton-secundario" data-accion="excel-alumnos">' + icono('download') + 'Descargar Excel de alumnos</button>';
+        }
+        return html;
+    }
+
+    function chipFaltas(info) {
+        if (!info || !info.faltas) return '<span class="pildora pildora-gris">Sin faltas</span>';
+        if (info.racha >= 2) return '<span class="pildora pildora-rojo">' + info.racha + ' seguidas</span>';
+        return '<span class="pildora pildora-' + (info.faltas >= 2 ? 'ambar' : 'gris') + '">' + plural(info.faltas, 'falta', 'faltas') + '</span>';
+    }
+
+    function itemAlumno(a, info) {
+        const grupos = gruposDelAlumno(a);
+        const edad = L.calcularEdad(a.fecha_nacimiento, hoy());
+        return '<li><a class="item-alumno" href="#alumno/' + a.id + '">'
+            + '<span class="avatar avatar-' + (grupos[0] ? grupos[0].deporte : 'gris') + '" aria-hidden="true">' + esc(L.iniciales(a)) + '</span>'
+            + '<span class="item-texto"><span class="nombre">' + esc(L.nombreCompleto(a)) + '</span>'
+            + '<span class="texto-2">' + (edad !== null ? plural(edad, 'año', 'años') + ' · ' : '') + esc(a.tipo_documento === 'DNI' ? 'DNI ' + a.documento : a.documento) + '</span>'
+            + '<span class="etiquetas">' + (grupos.length
+                ? grupos.map(g => '<span class="etiqueta deporte-' + g.deporte + '">' + esc(g.nombre) + ' ' + esc(L.horaCorta(g.hora_inicio)) + '</span>').join('')
+                : '<span class="etiqueta">Sin horario</span>') + '</span></span>'
+            + '<span class="item-lado">' + (a.activo ? chipFaltas(info) : '<span class="pildora pildora-gris">De baja</span>') + icono('chevron-right') + '</span>'
+            + '</a></li>';
+    }
+
+    function vistaFicha(id) {
+        const a = alumnoPorId(id);
+        const volver = { href: '#alumnos', texto: 'Alumnos' };
+        if (!a) return noEncontrado('No se encontró ese alumno.', volver);
+        const hoyISO = hoy();
+        const edad = L.calcularEdad(a.fecha_nacimiento, hoyISO);
+        const acciones = puedeAlumnos() ? '<a class="boton boton-secundario boton-chico" href="#editar/' + a.id + '">' + icono('pencil') + 'Editar</a>' : '';
+        const grupos = gruposDelAlumno(a);
+        const apoderados = (a.apoderados || []).slice().sort((x, y) => x.orden - y.orden);
+        const dato = (etiqueta, valor) => '<div class="dato"><dt>' + esc(etiqueta) + '</dt><dd>' + esc(valor) + '</dd></div>';
+        let cuerpo = a.activo ? '' : '<div class="nota-caja nota-gris">' + icono('user-x') + '<span>Dado de baja: no sale en las listas.</span></div>';
+        cuerpo += '<section class="tarjeta"><h2 class="subtitulo">Datos</h2><dl class="datos">'
+            + dato('Edad', edad !== null ? plural(edad, 'año', 'años') + (edad < L.MAYORIA_DE_EDAD ? ' (menor)' : '') : '—')
+            + dato('Nacimiento', L.fechaCorta(a.fecha_nacimiento))
+            + dato(L.TIPOS_DOCUMENTO[a.tipo_documento] || 'Documento', a.documento)
+            + (a.celular ? dato('Celular', L.celularBonito(a.celular)) : '')
+            + '</dl>' + (a.celular ? botonesContacto(a.celular) : '') + '</section>';
+        if (a.salud) cuerpo += '<div class="nota-caja nota-ambar">' + icono('info') + '<div><strong>Salud:</strong> ' + esc(a.salud) + '</div></div>';
+        cuerpo += '<section class="tarjeta"><h2 class="subtitulo">' + (apoderados.length > 1 ? 'Padres o apoderados' : 'Padre, madre o apoderado') + '</h2>'
+            + (apoderados.length ? apoderados.map(ap => '<div class="apoderado"><div class="fila-entre"><strong>' + esc(ap.nombre) + '</strong>'
+                + (ap.parentesco ? '<span class="pildora pildora-gris">' + esc(ap.parentesco) + '</span>' : '') + '</div>'
+                + '<span class="texto-2">' + esc(L.celularBonito(ap.celular)) + (ap.documento ? ' · DNI ' + esc(ap.documento) : '') + '</span>'
+                + botonesContacto(ap.celular) + '</div>').join('')
+                : '<p class="texto-2">Sin apoderado registrado.</p>')
+            + '</section>';
+        cuerpo += '<section class="tarjeta"><h2 class="subtitulo">Horarios</h2>' + (grupos.length
+            ? '<ul class="lista-simple">' + grupos.map(g => '<li><a class="item-grupo" href="#horario/' + g.id + '">'
+                + '<span class="etiqueta deporte-' + g.deporte + '">' + L.DEPORTES[g.deporte] + '</span>'
+                + '<span><strong>' + esc(g.nombre) + '</strong><br><span class="texto-2">' + esc(L.textoDias(g.dias)) + ' · ' + esc(L.rangoHoras(g)) + '</span></span>'
+                + icono('chevron-right') + '</a></li>').join('') + '</ul>'
+            : '<p class="texto-2">No está en ningún horario.</p>') + '</section>';
+        cuerpo += seccionAsistenciaFicha(a, grupos);
+        if (a.notas) cuerpo += '<section class="tarjeta"><h2 class="subtitulo">Notas</h2><p>' + esc(a.notas) + '</p></section>';
+        cuerpo += '<p class="texto-2 chico">Último cambio: ' + esc(nombreUsuario(a.actualizado_por)) + ', ' + esc(cuandoFue(a.actualizado_en)) + '.</p>';
+        if (puedeAlumnos()) {
+            cuerpo += a.activo
+                ? '<button type="button" class="boton boton-peligro" data-accion="dar-baja" data-id="' + a.id + '">' + icono('user-x') + 'Dar de baja</button>'
+                : '<button type="button" class="boton boton-secundario" data-accion="reactivar" data-id="' + a.id + '">' + icono('user-check') + 'Volver a activar</button>';
+        }
+        return { html: cabecera(L.nombreCompleto(a), { volver, sobretitulo: 'Ficha del alumno', acciones }) + '<main class="contenido">' + cuerpo + '</main>', tab: 'alumnos' };
+    }
+
+    function seccionAsistenciaFicha(a, grupos) {
+        const hoyISO = hoy();
+        const mes = est.mesFicha && est.mesFicha.id === a.id ? est.mesFicha.mes : mesDe(hoyISO);
+        let html = '<section class="tarjeta"><div class="fila-entre"><h2 class="subtitulo">Asistencia</h2><div class="mini-nav">'
+            + '<button type="button" class="boton-icono" data-accion="mes-ficha" data-id="' + a.id + '" data-mes="' + L.moverMes(mes, -1) + '" data-foco="ficha-mes-ant" aria-label="Mes anterior">' + icono('chevron-left') + '</button>'
+            + '<span>' + esc(primeraMayuscula(L.nombreMes(mes))) + '</span>'
+            + '<button type="button" class="boton-icono" data-accion="mes-ficha" data-id="' + a.id + '" data-mes="' + L.moverMes(mes, 1) + '" data-foco="ficha-mes-sig" aria-label="Mes siguiente"'
+            + (mes >= mesDe(hoyISO) ? ' disabled' : '') + '>' + icono('chevron-right') + '</button></div></div>';
+        const datos = datosDelMes(mes);
+        if (datos.estado !== 'listo') return html + bloqueMesNoListo(datos, mes) + '</section>';
+        const gruposMes = L.ordenarGrupos(est.grupos.filter(g => grupos.includes(g)
+            || clasesDelGrupo(datos, g.id).some(c => (c.asistencias || []).some(x => x.alumno_id === a.id))));
+        if (!gruposMes.length) return html + '<p class="texto-2">Sin clases este mes.</p></section>';
+        gruposMes.forEach(g => {
+            const clases = clasesDelGrupo(datos, g.id);
+            const lista = L.armarListaMes({ grupo: g, mes, hoy: hoyISO, alumnos: [a], clases, asistencias: asistenciasDe(clases) });
+            const fila = lista.filas[0];
+            const conLista = fila.vino + fila.faltas;
+            html += '<div class="asistencia-grupo"><div class="fila-entre"><strong>' + esc(g.nombre) + ' <span class="texto-deporte deporte-' + g.deporte + '">' + L.DEPORTES[g.deporte] + '</span></strong>'
+                + '<span class="texto-2">' + (conLista ? 'Vino ' + fila.vino + ' de ' + conLista : 'Sin listas todavía') + '</span></div>'
+                + (lista.columnas.length
+                    ? '<ol class="tira-dias">' + lista.columnas.map((c, i) => '<li class="dia-tira celda-' + fila.celdas[i] + '"><span class="dia-tira-num" aria-hidden="true">' + c.dia + '</span>'
+                        + '<span class="dia-tira-marca" aria-hidden="true">' + CELDAS[fila.celdas[i]][0] + '</span>'
+                        + '<span class="sr">' + esc(L.fechaLarga(c.fecha)) + ': ' + CELDAS[fila.celdas[i]][1] + '</span></li>').join('') + '</ol>'
+                    : '<p class="texto-2">Sin clases.</p>')
+                + '</div>';
+        });
+        return html + '</section>';
+    }
+
+    // ---------- Formulario de alumno ----------
+
+    function apoderadoVacio() { return { nombre: '', parentesco: '', documento: '', celular: '' }; }
+
+    function iniciarFormAlumno(id, grupoPre, ruta) {
+        const a = id ? alumnoPorId(id) : null;
+        if (a) {
+            est.form = {
+                tipo: 'alumno', ruta, id: a.id,
+                datos: {
+                    nombres: a.nombres, apellidos: a.apellidos, tipo_documento: a.tipo_documento, documento: a.documento,
+                    fecha_nacimiento: a.fecha_nacimiento, celular: a.celular || '', salud: a.salud || '', notas: a.notas || ''
+                },
+                apoderados: (a.apoderados || []).slice().sort((x, y) => x.orden - y.orden)
+                    .map(ap => ({ nombre: ap.nombre, parentesco: ap.parentesco || '', documento: ap.documento || '', celular: ap.celular })),
+                grupos: inscripcionesActivas(a).map(i => i.grupo_id),
+                errores: [], guardando: false, recuperado: false
+            };
+            if (!est.form.apoderados.length) est.form.apoderados.push(apoderadoVacio());
+            return;
+        }
+        const nuevo = {
+            tipo: 'alumno', ruta, id: null,
+            datos: { nombres: '', apellidos: '', tipo_documento: 'DNI', documento: '', fecha_nacimiento: '', celular: '', salud: '', notas: '' },
+            apoderados: [apoderadoVacio()], grupos: [], errores: [], guardando: false, recuperado: false
+        };
+        const borrador = leerBorradorAlumno();
+        if (borrador) {
+            Object.assign(nuevo.datos, borrador.datos);
+            nuevo.apoderados = borrador.apoderados.length ? borrador.apoderados.map(ap => Object.assign(apoderadoVacio(), ap)) : [apoderadoVacio()];
+            nuevo.grupos = (borrador.grupos || []).filter(g => grupoPorId(g));
+            nuevo.recuperado = true;
+        } else if (grupoPre && grupoPorId(grupoPre)) {
+            nuevo.grupos = [grupoPre];
+        }
+        est.form = nuevo;
+    }
+
+    function campo(nombre, etiqueta, valor, o) {
+        const op = o || {};
+        const id = 'f-' + nombre.replace('.', '-') + (op.indice !== undefined ? '-' + op.indice : '');
+        const atributos = [
+            'id="' + id + '"', 'type="' + (op.tipo || 'text') + '"', 'data-campo="' + nombre + '"',
+            op.indice !== undefined ? 'data-indice="' + op.indice + '"' : '',
+            op.inputmode ? 'inputmode="' + op.inputmode + '"' : '',
+            op.maxlength ? 'maxlength="' + op.maxlength + '"' : '',
+            op.max ? 'max="' + op.max + '"' : '',
+            'autocomplete="' + (op.autocomplete || 'off') + '"',
+            op.autocapitalize ? 'autocapitalize="' + op.autocapitalize + '"' : '',
+            op.ayuda ? 'aria-describedby="' + id + '-ayuda"' : ''
+        ].filter(Boolean).join(' ');
+        return '<div class="campo"><label for="' + id + '">' + esc(etiqueta) + '</label><input ' + atributos + ' value="' + esc(valor) + '">'
+            + (op.ayuda ? '<span class="aviso-campo" id="' + id + '-ayuda">' + esc(op.ayuda) + '</span>' : '') + '</div>';
+    }
+
+    function campoArea(nombre, etiqueta, valor, ayuda) {
+        const id = 'f-' + nombre.replace('.', '-');
+        return '<div class="campo"><label for="' + id + '">' + esc(etiqueta) + '</label>'
+            + '<textarea id="' + id + '" data-campo="' + nombre + '" rows="2" maxlength="500"' + (ayuda ? ' aria-describedby="' + id + '-ayuda"' : '') + '>' + esc(valor) + '</textarea>'
+            + (ayuda ? '<span class="aviso-campo" id="' + id + '-ayuda">' + esc(ayuda) + '</span>' : '') + '</div>';
+    }
+
+    function opciones(lista, actual, vacio) {
+        return (vacio ? '<option value="">' + esc(vacio) + '</option>' : '')
+            + lista.map(([valor, texto]) => '<option value="' + esc(valor) + '"' + (valor === actual ? ' selected' : '') + '>' + esc(texto) + '</option>').join('');
+    }
+
+    function avisoDocumento() {
+        const f = est.form;
+        if (!f || f.tipo !== 'alumno') return '';
+        const documento = L.limpiarDocumento(f.datos.documento);
+        if (!documento) return '';
+        const otro = est.alumnos.find(a => a.id !== f.id && a.documento === documento);
+        if (!otro) return '';
+        return 'Ya hay un alumno con ese documento: <a href="#alumno/' + otro.id + '">' + esc(L.nombreCompleto(otro)) + '</a>' + (otro.activo ? '' : ' (dado de baja)') + '.';
+    }
+
+    function notaApoderados() {
+        const edad = L.calcularEdad(est.form.datos.fecha_nacimiento, hoy());
+        if (edad === null) return 'Obligatorio si es menor de edad.';
+        return edad < L.MAYORIA_DE_EDAD ? 'Obligatorio: es menor de edad.' : 'Opcional: es mayor de edad.';
+    }
+
+    function vistaFormAlumno(id, grupoPre) {
+        const volver = id ? { href: '#alumno/' + id, texto: 'Ficha' } : { href: '#alumnos', texto: 'Alumnos' };
+        if (!puedeAlumnos()) return noEncontrado('Tu usuario no puede registrar ni cambiar alumnos.', volver);
+        if (id && !alumnoPorId(id)) return noEncontrado('No se encontró ese alumno.', volver);
+        const ruta = location.hash;
+        if (!est.form || est.form.ruta !== ruta) iniciarFormAlumno(id, grupoPre, ruta);
+        const f = est.form;
+        const d = f.datos;
+        const hoyISO = hoy();
+        const esDni = d.tipo_documento === 'DNI';
+        let cuerpo = '';
+        if (f.recuperado) {
+            cuerpo += '<div class="nota-caja nota-ambar">' + icono('info') + '<div>Recuperamos lo que estabas escribiendo antes. '
+                + '<button type="button" class="boton-enlace" data-accion="form-de-cero">Empezar de cero</button></div></div>';
+        }
+        if (f.errores.length) {
+            cuerpo += '<div class="errores" id="errores-form" role="alert" tabindex="-1"><strong>Revisa esto:</strong><ul>'
+                + f.errores.map(e => '<li>' + esc(e) + '</li>').join('') + '</ul></div>';
+        }
+        cuerpo += '<form data-form="alumno" class="formulario" novalidate>'
+            + '<section class="tarjeta"><h2 class="subtitulo">Datos del alumno</h2>'
+            + campo('datos.nombres', 'Nombres', d.nombres, { autocapitalize: 'words', maxlength: 80 })
+            + campo('datos.apellidos', 'Apellidos', d.apellidos, { autocapitalize: 'words', maxlength: 80 })
+            + '<div class="campo-doble"><div class="campo"><label for="f-datos-tipo_documento">Documento</label>'
+            + '<select id="f-datos-tipo_documento" data-campo="datos.tipo_documento">' + opciones(Object.entries(L.TIPOS_DOCUMENTO), d.tipo_documento) + '</select></div>'
+            + campo('datos.documento', 'Número', d.documento, { inputmode: esDni ? 'numeric' : 'text', maxlength: esDni ? 8 : 12 }) + '</div>'
+            + '<p class="aviso-campo" id="aviso-documento" aria-live="polite">' + avisoDocumento() + '</p>'
+            + campo('datos.fecha_nacimiento', 'Fecha de nacimiento', d.fecha_nacimiento, { tipo: 'date', max: hoyISO })
+            + '<p class="aviso-campo" id="texto-edad" aria-live="polite">' + esc(L.textoEdad(d.fecha_nacimiento, hoyISO)) + '</p>'
+            + campo('datos.celular', 'Celular del alumno (opcional)', d.celular, { tipo: 'tel', inputmode: 'tel', maxlength: 15, ayuda: 'Si es mayor de edad o tiene su propio celular.' })
+            + campoArea('datos.salud', 'Salud (opcional)', d.salud, 'Alergias, asma u otra cosa que el profesor deba saber.')
+            + '</section>'
+            + '<section class="tarjeta"><h2 class="subtitulo">Padres o apoderados</h2><p class="aviso-campo" id="nota-apoderados">' + esc(notaApoderados()) + '</p>'
+            + f.apoderados.map((ap, i) => '<fieldset class="apoderado-form"><legend>' + (f.apoderados.length > 1 ? 'Apoderado ' + (i + 1) : 'Apoderado') + '</legend>'
+                + campo('apoderado.nombre', 'Nombre completo', ap.nombre, { indice: i, autocapitalize: 'words', maxlength: 100 })
+                + '<div class="campo-doble"><div class="campo"><label for="f-apoderado-parentesco-' + i + '">Parentesco</label>'
+                + '<select id="f-apoderado-parentesco-' + i + '" data-campo="apoderado.parentesco" data-indice="' + i + '">'
+                + opciones(L.PARENTESCOS.map(x => [x, x]), ap.parentesco, 'Elige') + '</select></div>'
+                + campo('apoderado.documento', 'DNI (opcional)', ap.documento, { indice: i, inputmode: 'numeric', maxlength: 8 }) + '</div>'
+                + campo('apoderado.celular', 'Celular', ap.celular, { indice: i, tipo: 'tel', inputmode: 'tel', maxlength: 15 })
+                + (f.apoderados.length > 1 ? '<button type="button" class="boton boton-texto boton-chico" data-accion="quitar-apoderado" data-indice="' + i + '">' + icono('x') + 'Quitar</button>' : '')
+                + '</fieldset>').join('')
+            + (f.apoderados.length < 4 ? '<button type="button" class="boton boton-secundario" data-accion="agregar-apoderado" data-foco="agregar-apoderado">' + icono('plus') + 'Agregar otro apoderado</button>' : '')
+            + '</section>'
+            + seccionHorariosForm(f)
+            + '<section class="tarjeta">' + campoArea('datos.notas', 'Notas (opcional)', d.notas, '') + '</section>'
+            + '</form>';
+        const barra = '<div class="barra-accion"><div class="botones-fila">'
+            + '<button type="button" class="boton boton-secundario" data-accion="cancelar-form" data-destino="' + esc(volver.href) + '">Cancelar</button>'
+            + '<button type="button" class="boton boton-primario" data-accion="guardar-alumno" data-foco="guardar-alumno"' + (f.guardando ? ' disabled' : '') + '>'
+            + (f.guardando ? 'Guardando…' : 'Guardar alumno') + '</button></div></div>';
+        return {
+            html: cabecera(id ? 'Editar alumno' : 'Nuevo alumno', { volver }) + '<main class="contenido con-barra">' + cuerpo + '</main>' + barra,
+            sinNav: true,
+            tab: 'alumnos'
+        };
+    }
+
+    function seccionHorariosForm(f) {
+        const visibles = L.ordenarGrupos(est.grupos.filter(g => g.activo || f.grupos.includes(g.id)));
+        let html = '<section class="tarjeta"><h2 class="subtitulo">Horarios</h2>';
+        if (!visibles.length) {
+            return html + '<p class="texto-2">Todavía no hay horarios. '
+                + (puedeHorarios() ? '<a href="#nuevo-horario">Crea uno primero</a>.' : 'Pide al administrador que los cree.') + '</p></section>';
+        }
+        html += '<p class="aviso-campo">Marca uno o más.</p>';
+        ['natacion', 'voley'].forEach(dep => {
+            const delDeporte = visibles.filter(g => g.deporte === dep);
+            if (!delDeporte.length) return;
+            html += '<fieldset class="grupo-check"><legend class="texto-deporte deporte-' + dep + '">' + L.DEPORTES[dep] + '</legend>'
+                + delDeporte.map(g => {
+                    const otros = alumnosDelGrupo(g.id).filter(a => a.id !== f.id).length;
+                    const marcado = f.grupos.includes(g.id);
+                    const total = otros + (marcado ? 1 : 0);
+                    const lleno = g.cupo && otros >= g.cupo;
+                    return '<label class="opcion-grupo' + (marcado ? ' marcado' : '') + '">'
+                        + '<input type="checkbox" id="f-grupo-' + g.id + '" data-accion="grupo-alumno" value="' + g.id + '"' + (marcado ? ' checked' : '') + '>'
+                        + '<span class="opcion-texto"><strong>' + esc(g.nombre) + (g.activo ? '' : ' (desactivado)') + '</strong>'
+                        + '<span class="texto-2">' + esc(L.textoDias(g.dias)) + ' · ' + esc(L.rangoHoras(g)) + '</span>'
+                        + (lleno && marcado ? '<span class="nota tono-ambar">El grupo ya estaba lleno. Igual se puede inscribir.</span>' : '')
+                        + '</span><span class="pildora ' + (lleno ? 'pildora-ambar' : 'pildora-gris') + '">'
+                        + (g.cupo ? total + ' de ' + g.cupo : plural(total, 'alumno', 'alumnos')) + '</span></label>';
+                }).join('') + '</fieldset>';
+        });
+        return html + '</section>';
+    }
+
+    async function guardarAlumno() {
+        const f = est.form;
+        if (!f || f.tipo !== 'alumno' || f.guardando) return;
+        const hoyISO = hoy();
+        const d = f.datos;
+        const ocupados = est.alumnos.filter(a => a.id !== f.id).map(a => a.documento);
+        const errores = L.validarAlumno(Object.assign({}, d, { apoderados: f.apoderados, grupos: f.grupos }), { hoy: hoyISO, documentosOcupados: ocupados });
+        if (errores.length) {
+            f.errores = errores;
+            pintar();
+            enfocarErrores();
+            return;
+        }
+        const apoderados = f.apoderados
+            .filter(ap => [ap.nombre, ap.documento, ap.celular].some(v => String(v || '').trim()))
+            .map(ap => ({ nombre: ap.nombre.trim().replace(/\s+/g, ' '), parentesco: ap.parentesco || '', documento: L.soloDigitos(ap.documento), celular: L.limpiarCelular(ap.celular) }));
+        const alumno = {
+            tipo_documento: d.tipo_documento,
+            documento: L.limpiarDocumento(d.documento),
+            nombres: d.nombres.trim().replace(/\s+/g, ' '),
+            apellidos: d.apellidos.trim().replace(/\s+/g, ' '),
+            fecha_nacimiento: d.fecha_nacimiento,
+            celular: d.celular.trim() ? L.limpiarCelular(d.celular) : '',
+            salud: d.salud.trim(),
+            notas: d.notas.trim()
+        };
+        f.errores = [];
+        f.guardando = true;
+        pintar();
+        let respuesta;
+        try {
+            respuesta = await conTiempo(est.sb.rpc('academia_guardar_alumno', { p_id: f.id, p_alumno: alumno, p_apoderados: apoderados, p_grupos: f.grupos }));
+        } catch (error) {
+            respuesta = { error };
+        }
+        let id = respuesta.data;
+        if (respuesta.error || !id) {
+            // Si la señal cortó la respuesta pero sí se guardó, el reintento choca con el mismo DNI: se reconoce y se sigue.
+            if (respuesta.error && respuesta.error.code === '23505' && !f.id) id = await yaSeHabiaGuardado(alumno.documento);
+            if (!id) {
+                f.guardando = false;
+                f.errores = [mensajeError(respuesta.error || 'sin respuesta')];
+                if (est.form === f) {
+                    pintar();
+                    enfocarErrores();
+                }
+                return;
+            }
+        }
+        await refrescarAlumno(id, { alumno, apoderados, grupos: f.grupos });
+        if (!f.id) borrarBorradorAlumno();
+        f.guardando = false;
+        avisar(f.id ? 'Cambios guardados' : 'Alumno registrado');
+        if (est.form === f) {
+            est.form = null;
+            location.hash = '#alumno/' + id;
+        }
+    }
+
+    async function yaSeHabiaGuardado(documento) {
+        try {
+            const { data } = await conTiempo(est.sb.from('academia_alumnos').select('id,actualizado_por,creado_en').eq('documento', documento).maybeSingle());
+            if (data && data.actualizado_por === est.email && Date.now() - new Date(data.creado_en).getTime() < 10 * 60000) return data.id;
+        } catch (error) { /* sin señal */ }
+        return null;
+    }
+
+    async function refrescarAlumno(id, local) {
+        let alumno = null;
+        try {
+            const { data } = await conTiempo(est.sb.from('academia_alumnos').select(SEL_ALUMNO).eq('id', id).maybeSingle());
+            alumno = data;
+        } catch (error) {
+            alumno = null;
+        }
+        if (!alumno) {
+            // Se guardó pero no se pudo leer de vuelta: se arma con lo que se envió hasta la próxima carga.
+            const previo = alumnoPorId(id);
+            const inscripciones = ((previo && previo.inscripciones) || [])
+                .filter(i => !local.grupos.includes(i.grupo_id)).map(i => Object.assign({}, i, { activo: false }))
+                .concat(local.grupos.map(g => ({ grupo_id: g, activo: true, desde: hoy() })));
+            alumno = Object.assign({ activo: true, creado_en: new Date().toISOString() }, previo || {}, local.alumno, {
+                id,
+                apoderados: local.apoderados.map((ap, i) => Object.assign({ orden: i + 1 }, ap)),
+                inscripciones,
+                actualizado_por: est.email,
+                actualizado_en: new Date().toISOString()
+            });
+        }
+        const i = est.alumnos.findIndex(a => a.id === id);
+        if (i >= 0) est.alumnos[i] = alumno;
+        else est.alumnos.push(alumno);
+    }
+
+    async function cambiarActivoAlumno(id, activo) {
+        const a = alumnoPorId(id);
+        if (!a) return;
+        const pregunta = activo
+            ? '¿Volver a activar a ' + L.nombreCompleto(a) + '? Saldrá otra vez en las listas de sus horarios.'
+            : '¿Dar de baja a ' + L.nombreCompleto(a) + '? Ya no saldrá en las listas. Sus datos y su asistencia se quedan guardados.';
+        if (!window.confirm(pregunta)) return;
+        let respuesta;
+        try {
+            respuesta = await conTiempo(est.sb.from('academia_alumnos').update({ activo }).eq('id', id).select(SEL_ALUMNO).maybeSingle());
+        } catch (error) {
+            respuesta = { error };
+        }
+        if (respuesta.error || !respuesta.data) {
+            avisar(respuesta.error ? mensajeError(respuesta.error) : 'No se pudo cambiar. ¿Tienes permiso?', 'error');
+            return;
+        }
+        est.alumnos[est.alumnos.findIndex(x => x.id === id)] = respuesta.data;
+        avisar(activo ? 'Alumno activado' : 'Alumno dado de baja');
+        pintar();
+    }
+
+    function enfocarErrores() {
+        const el = document.getElementById('errores-form');
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+
+    // ---------- Horarios ----------
+
+    function vistaHorarios() {
+        const deporte = est.deporte.horarios;
+        const acciones = (puedeHorarios() ? '<a class="boton boton-primario boton-chico" href="#nuevo-horario">' + icono('plus') + 'Nuevo</a>' : '') + botonActualizar();
+        const delDeporte = g => deporte === 'todos' || g.deporte === deporte;
+        const activos = L.ordenarGrupos(est.grupos.filter(g => g.activo && delDeporte(g)));
+        const inactivos = L.ordenarGrupos(est.grupos.filter(g => !g.activo && delDeporte(g)));
+        let cuerpo = '';
+        if (!est.grupos.length) {
+            cuerpo = vacioSinHorarios();
+        } else {
+            ['natacion', 'voley'].forEach(dep => {
+                const lista = activos.filter(g => g.deporte === dep);
+                if (lista.length) cuerpo += '<h2 class="subtitulo deporte-' + dep + '">' + L.DEPORTES[dep] + '</h2><ul class="lista-tarjetas">' + lista.map(tarjetaGrupoLista).join('') + '</ul>';
+            });
+            if (!activos.length) cuerpo += '<div class="vacio"><p>No hay horarios activos' + (deporte === 'todos' ? '' : ' de ' + L.DEPORTES[deporte].toLowerCase()) + '.</p></div>';
+            if (inactivos.length) {
+                cuerpo += '<details class="otros"><summary>Horarios desactivados (' + inactivos.length + ')</summary><ul class="lista-tarjetas">'
+                    + inactivos.map(tarjetaGrupoLista).join('') + '</ul></details>';
+            }
+        }
+        return { html: cabecera('Horarios', { extra: selectorDeporte('horarios', deporte, true), acciones }) + '<main class="contenido">' + cuerpo + '</main>', tab: 'horarios' };
+    }
+
+    function tarjetaGrupoLista(g) {
+        const n = alumnosDelGrupo(g.id).length;
+        const lleno = g.cupo && n >= g.cupo;
+        return '<li><a class="tarjeta tarjeta-enlace borde-' + g.deporte + '" href="#horario/' + g.id + '">'
+            + '<div class="fila-entre"><strong class="titulo-tarjeta">' + esc(g.nombre) + '</strong>'
+            + '<span class="pildora ' + (lleno ? 'pildora-ambar' : 'pildora-gris') + '">' + (g.cupo ? n + ' de ' + g.cupo : plural(n, 'alumno', 'alumnos')) + (lleno ? ' · lleno' : '') + '</span></div>'
+            + '<span class="dias-chips">' + (g.dias || []).slice().sort((a, b) => a - b).map(d => '<span class="dia-chip">' + L.DIAS_CORTOS[d] + '</span>').join('') + '</span>'
+            + '<span class="texto-2">' + icono('clock') + esc(L.rangoHoras(g)) + (g.profesor ? ' · ' + esc(g.profesor) : '') + '</span>'
+            + '</a></li>';
+    }
+
+    function vistaGrupo(id) {
+        const g = grupoPorId(id);
+        const volver = { href: '#horarios', texto: 'Horarios' };
+        if (!g) return noEncontrado('No se encontró ese horario.', volver);
+        const hoyISO = hoy();
+        const alumnos = alumnosDelGrupo(g.id);
+        const acciones = puedeHorarios() ? '<a class="boton boton-secundario boton-chico" href="#editar-horario/' + g.id + '">' + icono('pencil') + 'Editar</a>' : '';
+        let cuerpo = '<section class="tarjeta borde-' + g.deporte + '">'
+            + '<span class="texto-deporte deporte-' + g.deporte + '">' + L.DEPORTES[g.deporte] + (g.activo ? '' : ' · desactivado') + '</span>'
+            + '<span class="titulo-tarjeta">' + esc(L.textoDias(g.dias)) + ' · ' + esc(L.rangoHoras(g)) + '</span>'
+            + (g.profesor ? '<span class="texto-2">' + icono('circle-user') + esc(g.profesor) + '</span>' : '')
+            + '<span class="texto-2">' + (g.cupo ? alumnos.length + ' de ' + g.cupo + ' alumnos' : plural(alumnos.length, 'alumno', 'alumnos')) + '</span></section>';
+        cuerpo += '<div class="botones-columna">'
+            + (g.activo && (g.dias || []).includes(L.diaSemana(hoyISO)) ? '<a class="boton boton-primario" href="#pasar/' + g.id + '/' + hoyISO + '">' + icono('clipboard-check') + 'Pasar lista de hoy</a>' : '')
+            + '<a class="boton boton-secundario" href="#mes/' + g.id + '/' + mesDe(hoyISO) + '">' + icono('table') + 'Lista del mes</a>'
+            + (puedeAlumnos() && g.activo ? '<a class="boton boton-secundario" href="#nuevo/' + g.id + '">' + icono('user-plus') + 'Inscribir alumno nuevo</a>' : '')
+            + '</div>';
+        cuerpo += '<h2 class="subtitulo">Alumnos (' + alumnos.length + ')</h2>';
+        cuerpo += alumnos.length
+            ? '<ul class="lista-alumnos">' + alumnos.map(a => {
+                const contacto = L.contactoDe(a);
+                const edad = L.calcularEdad(a.fecha_nacimiento, hoyISO);
+                return '<li><a class="item-alumno" href="#alumno/' + a.id + '"><span class="avatar avatar-' + g.deporte + '" aria-hidden="true">' + esc(L.iniciales(a)) + '</span>'
+                    + '<span class="item-texto"><span class="nombre">' + esc(L.nombreCompleto(a)) + '</span>'
+                    + '<span class="texto-2">' + (edad !== null ? plural(edad, 'año', 'años') : '')
+                    + (contacto ? ' · ' + esc(contacto.etiqueta) + ' ' + esc(L.celularBonito(contacto.celular)) : '') + '</span></span>'
+                    + '<span class="item-lado">' + icono('chevron-right') + '</span></a></li>';
+            }).join('') + '</ul>'
+            : '<p class="texto-2">Todavía no hay alumnos en este horario.</p>';
+        if (puedeHorarios()) {
+            cuerpo += g.activo
+                ? '<button type="button" class="boton boton-peligro" data-accion="desactivar-grupo" data-id="' + g.id + '">Desactivar horario</button>'
+                : '<button type="button" class="boton boton-secundario" data-accion="activar-grupo" data-id="' + g.id + '">Volver a activar</button>';
+        }
+        return { html: cabecera(g.nombre, { volver, sobretitulo: 'Horario', acciones }) + '<main class="contenido">' + cuerpo + '</main>', tab: 'horarios' };
+    }
+
+    function vistaFormGrupo(id) {
+        const volver = id ? { href: '#horario/' + id, texto: 'Horario' } : { href: '#horarios', texto: 'Horarios' };
+        if (!puedeHorarios()) return noEncontrado('Solo el administrador puede crear o cambiar horarios.', volver);
+        const g = id ? grupoPorId(id) : null;
+        if (id && !g) return noEncontrado('No se encontró ese horario.', volver);
+        const ruta = location.hash;
+        if (!est.form || est.form.ruta !== ruta) {
+            est.form = {
+                tipo: 'grupo', ruta, id: g ? g.id : null, errores: [], guardando: false,
+                datos: g
+                    ? { deporte: g.deporte, nombre: g.nombre, dias: (g.dias || []).slice(), hora_inicio: String(g.hora_inicio).slice(0, 5), hora_fin: String(g.hora_fin).slice(0, 5), profesor: g.profesor || '', cupo: g.cupo ? String(g.cupo) : '' }
+                    : { deporte: est.deporte.horarios === 'voley' ? 'voley' : 'natacion', nombre: '', dias: [], hora_inicio: '', hora_fin: '', profesor: '', cupo: '' }
+            };
+        }
+        const f = est.form;
+        const d = f.datos;
+        let cuerpo = f.errores.length
+            ? '<div class="errores" id="errores-form" role="alert" tabindex="-1"><strong>Revisa esto:</strong><ul>' + f.errores.map(e => '<li>' + esc(e) + '</li>').join('') + '</ul></div>'
+            : '';
+        cuerpo += '<form data-form="grupo" class="formulario" novalidate><section class="tarjeta">'
+            + '<fieldset class="campo"><legend>Deporte</legend><div class="segmentado" role="group" aria-label="Deporte">' + ['natacion', 'voley'].map(dep =>
+                '<button type="button" class="seg-' + dep + '" data-accion="grupo-deporte" data-valor="' + dep + '" data-foco="gdep-' + dep + '" aria-pressed="' + (d.deporte === dep) + '">' + L.DEPORTES[dep] + '</button>').join('') + '</div></fieldset>'
+            + campo('grupo.nombre', 'Nombre del grupo', d.nombre, { maxlength: 60, ayuda: 'Por ejemplo: Básico, Intermedio, Sub-12, Adultos.' })
+            + '<fieldset class="campo"><legend>Días de clase</legend><div class="dias-semana">' + [1, 2, 3, 4, 5, 6, 7].map(n =>
+                '<button type="button" class="dia-boton" data-accion="grupo-dia" data-valor="' + n + '" data-foco="gdia-' + n + '" aria-pressed="' + d.dias.includes(n) + '" aria-label="' + L.DIAS[n] + '">' + L.DIAS_MINI[n] + '</button>').join('') + '</div></fieldset>'
+            + '<div class="campo-doble">' + campo('grupo.hora_inicio', 'Empieza', d.hora_inicio, { tipo: 'time' }) + campo('grupo.hora_fin', 'Termina', d.hora_fin, { tipo: 'time' }) + '</div>'
+            + campo('grupo.profesor', 'Profesor (opcional)', d.profesor, { autocapitalize: 'words', maxlength: 60 })
+            + campo('grupo.cupo', 'Cupo máximo (opcional)', d.cupo, { inputmode: 'numeric', maxlength: 3, ayuda: 'Cuántos alumnos entran como máximo.' })
+            + '</section></form>';
+        const barra = '<div class="barra-accion"><div class="botones-fila">'
+            + '<a class="boton boton-secundario" href="' + esc(volver.href) + '">Cancelar</a>'
+            + '<button type="button" class="boton boton-primario" data-accion="guardar-grupo" data-foco="guardar-grupo"' + (f.guardando ? ' disabled' : '') + '>'
+            + (f.guardando ? 'Guardando…' : 'Guardar horario') + '</button></div></div>';
+        return { html: cabecera(id ? 'Editar horario' : 'Nuevo horario', { volver }) + '<main class="contenido con-barra">' + cuerpo + '</main>' + barra, sinNav: true, tab: 'horarios' };
+    }
+
+    async function guardarGrupo() {
+        const f = est.form;
+        if (!f || f.tipo !== 'grupo' || f.guardando) return;
+        const d = f.datos;
+        const errores = L.validarGrupo(d);
+        if (errores.length) {
+            f.errores = errores;
+            pintar();
+            enfocarErrores();
+            return;
+        }
+        const fila = {
+            deporte: d.deporte,
+            nombre: d.nombre.trim().replace(/\s+/g, ' '),
+            dias: d.dias.slice().sort((a, b) => a - b),
+            hora_inicio: d.hora_inicio,
+            hora_fin: d.hora_fin,
+            profesor: d.profesor.trim() || null,
+            cupo: String(d.cupo).trim() ? Number(d.cupo) : null
+        };
+        f.errores = [];
+        f.guardando = true;
+        pintar();
+        const consulta = f.id
+            ? est.sb.from('academia_grupos').update(fila).eq('id', f.id).select(SEL_GRUPO).single()
+            : est.sb.from('academia_grupos').insert(fila).select(SEL_GRUPO).single();
+        let respuesta;
+        try {
+            respuesta = await conTiempo(consulta);
+        } catch (error) {
+            respuesta = { error };
+        }
+        f.guardando = false;
+        if (respuesta.error || !respuesta.data) {
+            f.errores = [mensajeError(respuesta.error || 'sin respuesta')];
+            if (est.form === f) {
+                pintar();
+                enfocarErrores();
+            }
+            return;
+        }
+        const i = est.grupos.findIndex(g => g.id === respuesta.data.id);
+        if (i >= 0) est.grupos[i] = respuesta.data;
+        else est.grupos.push(respuesta.data);
+        avisar('Horario guardado');
+        if (est.form === f) {
+            est.form = null;
+            location.hash = '#horario/' + respuesta.data.id;
+        }
+    }
+
+    async function cambiarActivoGrupo(id, activo) {
+        const g = grupoPorId(id);
+        if (!g) return;
+        const n = alumnosDelGrupo(id).length;
+        const pregunta = activo
+            ? '¿Volver a activar ' + g.nombre + '?'
+            : '¿Desactivar ' + g.nombre + '? Ya no saldrá para pasar lista.' + (n ? ' Sus ' + plural(n, 'alumno sigue', 'alumnos siguen') + ' registrados.' : '');
+        if (!window.confirm(pregunta)) return;
+        let respuesta;
+        try {
+            respuesta = await conTiempo(est.sb.from('academia_grupos').update({ activo }).eq('id', id).select(SEL_GRUPO).maybeSingle());
+        } catch (error) {
+            respuesta = { error };
+        }
+        if (respuesta.error || !respuesta.data) {
+            avisar(respuesta.error ? mensajeError(respuesta.error) : 'No se pudo cambiar. ¿Tienes permiso?', 'error');
+            return;
+        }
+        est.grupos[est.grupos.findIndex(x => x.id === id)] = respuesta.data;
+        avisar(activo ? 'Horario activado' : 'Horario desactivado');
+        pintar();
+    }
+
+    // ---------- Mi cuenta ----------
+
+    function vistaCuenta() {
+        const u = est.usuario;
+        const c = est.cuenta;
+        let cuerpo = '<section class="tarjeta"><div class="fila-usuario"><span class="avatar" aria-hidden="true">' + esc(inicialesNombre(u.nombre)) + '</span>'
+            + '<div><strong>' + esc(u.nombre) + '</strong><br><span class="texto-2">' + esc(u.email) + '</span><br>'
+            + '<span class="pildora pildora-gris">' + esc(ROLES[u.rol] || u.rol) + '</span></div></div></section>';
+        cuerpo += '<section class="tarjeta"><h2 class="subtitulo">Cambiar mi contraseña</h2><form data-form="clave" class="formulario" novalidate>'
+            + '<div class="campo"><label for="clave-nueva">Contraseña nueva</label><input id="clave-nueva" name="nueva" type="password" autocomplete="new-password"></div>'
+            + '<div class="campo"><label for="clave-repetir">Repite la contraseña nueva</label><input id="clave-repetir" name="repetir" type="password" autocomplete="new-password"></div>'
+            + '<p class="aviso-campo">Mínimo 8 caracteres.</p>'
+            + (c.error ? '<p class="error-texto" role="alert">' + esc(c.error) + '</p>' : '')
+            + (c.ok ? '<p class="ok-texto" role="status">' + esc(c.ok) + '</p>' : '')
+            + '<button type="submit" class="boton boton-primario"' + (c.guardando ? ' disabled' : '') + '>' + icono('key-round') + (c.guardando ? 'Guardando…' : 'Cambiar contraseña') + '</button>'
+            + '</form></section>';
+        cuerpo += '<div class="botones-columna">'
+            + '<button type="button" class="boton boton-secundario" data-accion="actualizar">' + icono('refresh-cw') + 'Actualizar los datos</button>'
+            + '<button type="button" class="boton boton-peligro" data-accion="salir">' + icono('log-out') + 'Salir</button></div>';
+        if (u.rol === 'admin') {
+            cuerpo += '<details class="otros"><summary>Conexión de este celular</summary><p class="texto-2">' + esc(hostDe(leerConexion().url)) + '</p>'
+                + '<button type="button" class="boton boton-secundario" data-accion="cambiar-conexion">Cambiar conexión</button></details>';
+        }
+        cuerpo += '<p class="texto-2 chico">Datos cargados ' + esc(cuandoFue(est.cargadoEn)) + '.</p>';
+        return { html: cabecera('Mi cuenta', { volver: { href: '#asistencia', texto: 'Asistencia' }, sinCuenta: true }) + '<main class="contenido">' + cuerpo + '</main>', tab: '' };
+    }
+
+    async function cambiarClave(form) {
+        const c = est.cuenta;
+        const nueva = form.nueva.value;
+        const repetir = form.repetir.value;
+        c.ok = '';
+        if (nueva.length < 8) c.error = 'La contraseña debe tener al menos 8 caracteres.';
+        else if (nueva !== repetir) c.error = 'Las dos contraseñas no son iguales.';
+        else c.error = '';
+        if (c.error) {
+            pintar();
+            return;
+        }
+        c.guardando = true;
+        pintar();
+        let respuesta;
+        try {
+            respuesta = await est.sb.auth.updateUser({ password: nueva });
+        } catch (error) {
+            respuesta = { error };
+        }
+        c.guardando = false;
+        if (respuesta.error) c.error = mensajeErrorClave(respuesta.error);
+        else c.ok = 'Listo. Desde ahora entra con tu contraseña nueva.';
+        pintar();
+    }
+
+    async function salir() {
+        borrarBorradorAlumno();
+        try {
+            const { error } = await est.sb.auth.signOut({ scope: 'local' });
+            if (error) throw error;
+        } catch (error) {
+            // Sin señal no se puede avisar al servidor: igual se borra la sesión de este celular.
+            try { localStorage.removeItem(CLAVE_SESION); } catch (e) { /* nada */ }
+        }
+        location.replace(location.pathname + location.search);
+    }
+
+    // ---------- Entrar y conectar ----------
+
+    async function entrar(form) {
+        const correo = form.correo.value.trim().toLowerCase();
+        const clave = form.clave.value;
+        est.loginEmail = correo;
+        if (!correo || !clave) {
+            est.loginError = 'Escribe tu correo y tu contraseña.';
+            pintar();
+            return;
+        }
+        const boton = document.getElementById('boton-entrar');
+        if (boton) {
+            boton.disabled = true;
+            boton.textContent = 'Entrando…';
+        }
+        let respuesta;
+        try {
+            respuesta = await est.sb.auth.signInWithPassword({ email: correo, password: clave });
+        } catch (error) {
+            respuesta = { error };
+        }
+        if (respuesta.error || !respuesta.data || !respuesta.data.session) {
+            est.loginError = mensajeErrorEntrar(respuesta.error || {});
+            pintar();
+            const campoClave = document.getElementById('clave');
+            if (campoClave) campoClave.focus();
+            return;
+        }
+        est.loginError = '';
+        await alEntrar(respuesta.data.session);
+    }
+
+    function conectar(form) {
+        const url = form.url.value.trim().replace(/\/+$/, '');
+        const key = form.key.value.trim();
+        if (!/^https:\/\/[^\s/]+\.[^\s/]+$/i.test(url)) est.conectarError = 'La dirección debe empezar con https:// (por ejemplo https://xxxx.supabase.co).';
+        else if (key.length < 20 || /\s/.test(key)) est.conectarError = 'Pega la clave pública completa, sin espacios.';
+        else est.conectarError = '';
+        if (est.conectarError) {
+            pintar();
+            return;
+        }
+        localStorage.setItem(CLAVE_URL, url);
+        localStorage.setItem(CLAVE_KEY, key);
+        location.replace(location.pathname + location.search);
+    }
+
+    // ---------- Excel ----------
+
+    function cargarExcelJS() {
+        if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+        if (cargarExcelJS.promesa) return cargarExcelJS.promesa;
+        cargarExcelJS.promesa = new Promise((resolver, rechazar) => {
+            const script = document.createElement('script');
+            script.src = EXCELJS_URL;
+            script.onload = () => (window.ExcelJS ? resolver(window.ExcelJS) : rechazar(new Error('No se pudo preparar el Excel.')));
+            script.onerror = () => {
+                cargarExcelJS.promesa = null;
+                script.remove();
+                rechazar(new Error('No se pudo descargar la herramienta de Excel. Revisa la señal.'));
+            };
+            document.head.appendChild(script);
+        });
+        return cargarExcelJS.promesa;
+    }
+
+    async function descargarLibro(libro, nombre) {
+        const buffer = await libro.xlsx.writeBuffer();
+        const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const url = URL.createObjectURL(blob);
+        const enlace = document.createElement('a');
+        enlace.href = url;
+        enlace.download = nombre;
+        document.body.appendChild(enlace);
+        enlace.click();
+        enlace.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+
+    function nombreHoja(texto, usados) {
+        const base = texto.replace(/[\\/?*[\]:]/g, '-').slice(0, 28).trim() || 'Hoja';
+        let nombre = base;
+        for (let n = 2; usados.has(nombre.toLowerCase()); n++) nombre = base.slice(0, 26) + ' ' + n;
+        usados.add(nombre.toLowerCase());
+        return nombre;
+    }
+
+    const RELLENOS = { vino: 'FFDDF3E8', falto: 'FFFDE3E3', suspendida: 'FFE6ECF2' };
+    const EXCEL_CELDA = { vino: '✓', falto: 'F', suspendida: '—', pendiente: '', sin_marca: '' };
+
+    async function descargarExcelMes(mes) {
+        const datos = est.meses[mes];
+        if (!datos || datos.estado !== 'listo') return;
+        avisar('Preparando el Excel…');
+        let ExcelJS;
+        try {
+            ExcelJS = await cargarExcelJS();
+        } catch (error) {
+            avisar(error.message, 'error');
+            return;
+        }
+        const grupos = L.ordenarGrupos(est.grupos.filter(g => g.activo || datos.clases.some(c => c.grupo_id === g.id)));
+        if (!grupos.length) {
+            avisar('No hay horarios para ese mes.', 'error');
+            return;
+        }
+        const libro = new ExcelJS.Workbook();
+        libro.creator = 'Academia';
+        const usados = new Set();
+        grupos.forEach(grupo => {
+            const lista = listaDelGrupo(grupo, mes, datos);
+            const hoja = libro.addWorksheet(nombreHoja((grupo.deporte === 'natacion' ? 'Nat ' : 'Vóley ') + grupo.nombre, usados));
+            hoja.addRow([L.DEPORTES[grupo.deporte] + ' · ' + grupo.nombre]).font = { bold: true, size: 14 };
+            hoja.addRow([L.textoDias(grupo.dias) + ' · ' + L.rangoHoras(grupo) + (grupo.profesor ? ' · Profesor: ' + grupo.profesor : '')]);
+            hoja.addRow(['Asistencia de ' + L.nombreMes(mes) + (lista.porcentaje === null ? '' : ' · ' + lista.porcentaje + ' % de asistencia')]);
+            hoja.addRow([]);
+            const cabeza = hoja.addRow(['N°', 'Alumno', 'Documento'].concat(lista.columnas.map(c => c.diaMini + ' ' + c.dia), ['Vino', 'Faltó', '% asistencia']));
+            cabeza.font = { bold: true };
+            lista.filas.forEach((f, i) => {
+                const conLista = f.vino + f.faltas;
+                const fila = hoja.addRow([i + 1, L.nombreCompleto(f.alumno) + (f.alumno.activo ? '' : ' (de baja)'), f.alumno.documento]
+                    .concat(f.celdas.map(c => EXCEL_CELDA[c]), [f.vino, f.faltas, conLista ? Math.round((f.vino / conLista) * 100) + ' %' : '']));
+                f.celdas.forEach((c, j) => {
+                    const celda = fila.getCell(4 + j);
+                    celda.alignment = { horizontal: 'center' };
+                    if (RELLENOS[c]) celda.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: RELLENOS[c] } };
+                });
+            });
+            const pie = hoja.addRow(['', 'Vinieron', ''].concat(lista.totales.map(t => (t === null ? '' : t))));
+            pie.font = { bold: true };
+            hoja.addRow([]);
+            hoja.addRow(['', '✓ vino · F faltó · — no hubo clase · vacío: no se pasó lista']);
+            if (!lista.columnas.length) hoja.addRow(['', 'No hubo clases este mes.']);
+            hoja.getColumn(1).width = 5;
+            hoja.getColumn(2).width = 32;
+            hoja.getColumn(3).width = 12;
+            lista.columnas.forEach((c, j) => { hoja.getColumn(4 + j).width = 6; });
+            hoja.views = [{ state: 'frozen', xSplit: 3, ySplit: 5 }];
+        });
+        await descargarLibro(libro, 'Academia - asistencia ' + L.nombreMes(mes) + '.xlsx');
+        avisar('Excel descargado');
+    }
+
+    async function descargarExcelAlumnos() {
+        avisar('Preparando el Excel…');
+        let ExcelJS;
+        try {
+            ExcelJS = await cargarExcelJS();
+        } catch (error) {
+            avisar(error.message, 'error');
+            return;
+        }
+        const hoyISO = hoy();
+        const libro = new ExcelJS.Workbook();
+        libro.creator = 'Academia';
+        const hoja = libro.addWorksheet('Alumnos');
+        const maxApoderados = Math.max(1, ...est.alumnos.map(a => (a.apoderados || []).length));
+        const columnas = [
+            { header: 'Apellidos', key: 'apellidos', width: 24 },
+            { header: 'Nombres', key: 'nombres', width: 22 },
+            { header: 'Tipo de documento', key: 'tipo', width: 12 },
+            { header: 'Documento', key: 'documento', width: 13 },
+            { header: 'Nacimiento', key: 'nacimiento', width: 12 },
+            { header: 'Edad', key: 'edad', width: 7 },
+            { header: 'Celular del alumno', key: 'celular', width: 14 }
+        ];
+        for (let i = 1; i <= maxApoderados; i++) {
+            columnas.push(
+                { header: 'Apoderado ' + i, key: 'ap' + i, width: 26 },
+                { header: 'Parentesco ' + i, key: 'par' + i, width: 12 },
+                { header: 'DNI apoderado ' + i, key: 'dni' + i, width: 14 },
+                { header: 'Celular apoderado ' + i, key: 'cel' + i, width: 16 }
+            );
+        }
+        columnas.push(
+            { header: 'Horarios', key: 'horarios', width: 44 },
+            { header: 'Salud', key: 'salud', width: 30 },
+            { header: 'Notas', key: 'notas', width: 30 },
+            { header: 'Estado', key: 'estado', width: 10 }
+        );
+        hoja.columns = columnas;
+        est.alumnos.slice().sort((a, b) => (a.apellidos + ' ' + a.nombres).localeCompare(b.apellidos + ' ' + b.nombres, 'es')).forEach(a => {
+            const fila = {
+                apellidos: a.apellidos, nombres: a.nombres, tipo: a.tipo_documento, documento: a.documento,
+                nacimiento: L.fechaCorta(a.fecha_nacimiento), edad: L.calcularEdad(a.fecha_nacimiento, hoyISO),
+                celular: a.celular || '',
+                horarios: gruposDelAlumno(a).map(g => L.DEPORTES[g.deporte] + ' ' + g.nombre + ' (' + L.textoDias(g.dias) + ' ' + L.rangoHoras(g) + ')').join('; '),
+                salud: a.salud || '', notas: a.notas || '', estado: a.activo ? 'Activo' : 'De baja'
+            };
+            (a.apoderados || []).slice().sort((x, y) => x.orden - y.orden).forEach((ap, i) => {
+                fila['ap' + (i + 1)] = ap.nombre;
+                fila['par' + (i + 1)] = ap.parentesco || '';
+                fila['dni' + (i + 1)] = ap.documento || '';
+                fila['cel' + (i + 1)] = ap.celular || '';
+            });
+            hoja.addRow(fila);
+        });
+        hoja.getRow(1).font = { bold: true };
+        hoja.views = [{ state: 'frozen', ySplit: 1 }];
+        hoja.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: columnas.length } };
+        await descargarLibro(libro, 'Academia - alumnos ' + L.fechaCorta(hoyISO).replace(/\//g, '-') + '.xlsx');
+        avisar('Excel descargado');
+    }
+
+    // ---------- Acciones ----------
+
+    function elegirDeporte(contexto, valor) {
+        if (contexto === 'mes') {
+            const primero = L.ordenarGrupos(est.grupos.filter(g => g.activo && g.deporte === valor))[0];
+            if (!primero) {
+                avisar('Todavía no hay horarios de ' + L.DEPORTES[valor].toLowerCase() + '.');
+                return;
+            }
+            const { partes } = rutaActual();
+            location.hash = '#mes/' + primero.id + '/' + (partes[1] || mesDe(hoy()));
+            return;
+        }
+        est.deporte[contexto] = valor;
+        pintar();
+    }
+
+    const ACCIONES = {
+        recargar: () => location.reload(),
+        reintentar: () => reintentar(),
+        salir: () => salir(),
+        actualizar: () => cargarTodo({ silencioso: true, manual: true }),
+        'reintentar-mes': el => {
+            delete est.meses[el.getAttribute('data-mes')];
+            pintar();
+        },
+        deporte: el => elegirDeporte(el.getAttribute('data-contexto'), el.getAttribute('data-valor')),
+        marcar: el => marcar(el.getAttribute('data-alumno'), el.getAttribute('data-valor')),
+        'resto-vino': () => restoVino(),
+        'guardar-lista': () => guardarLista('dictada'),
+        suspender: () => {
+            if (!est.pasar) return;
+            est.pasar.modo = 'suspender';
+            est.pasar.error = '';
+            pintar();
+            window.scrollTo(0, 0);
+        },
+        motivo: el => {
+            if (!est.pasar) return;
+            est.pasar.motivo = el.getAttribute('data-valor');
+            est.pasar.error = '';
+            pintar();
+        },
+        'guardar-suspendida': () => guardarLista('suspendida'),
+        'cancelar-suspender': () => {
+            if (!est.pasar) return;
+            const clase = claseGuardada(est.pasar.grupoId, est.pasar.fecha);
+            est.pasar.modo = clase && clase.estado === 'suspendida' ? 'suspendida' : 'lista';
+            est.pasar.error = '';
+            pintar();
+        },
+        'pasar-igual': () => {
+            if (!est.pasar) return;
+            est.pasar.modo = 'lista';
+            pintar();
+        },
+        corregir: () => {
+            if (!est.pasar) return;
+            est.pasar.modo = 'lista';
+            est.pasar.intento = false;
+            pintar();
+            window.scrollTo(0, 0);
+        },
+        'solo-faltas': () => {
+            est.soloConFaltas = !est.soloConFaltas;
+            pintar();
+        },
+        'ver-bajas': () => {
+            est.verBajas = !est.verBajas;
+            pintar();
+        },
+        'mes-ficha': el => {
+            est.mesFicha = { id: el.getAttribute('data-id'), mes: el.getAttribute('data-mes') };
+            pintar();
+        },
+        'agregar-apoderado': () => {
+            if (!est.form || est.form.tipo !== 'alumno') return;
+            est.form.apoderados.push(apoderadoVacio());
+            guardarBorradorAlumno();
+            pintar();
+            const campoNuevo = document.getElementById('f-apoderado-nombre-' + (est.form.apoderados.length - 1));
+            if (campoNuevo) campoNuevo.focus();
+        },
+        'quitar-apoderado': el => {
+            if (!est.form || est.form.tipo !== 'alumno') return;
+            est.form.apoderados.splice(Number(el.getAttribute('data-indice')), 1);
+            guardarBorradorAlumno();
+            pintar();
+        },
+        'form-de-cero': () => {
+            borrarBorradorAlumno();
+            est.form = null;
+            pintar();
+        },
+        'cancelar-form': el => {
+            const f = est.form;
+            if (f && f.tipo === 'alumno' && !f.id) {
+                const escrito = ['nombres', 'apellidos', 'documento', 'fecha_nacimiento'].some(c => String(f.datos[c] || '').trim());
+                if (escrito && !window.confirm('¿Salir sin guardar? Se borrará lo que escribiste.')) return;
+                borrarBorradorAlumno();
+            }
+            est.form = null;
+            location.hash = el.getAttribute('data-destino') || '#alumnos';
+        },
+        'guardar-alumno': () => guardarAlumno(),
+        'grupo-deporte': el => {
+            if (!est.form || est.form.tipo !== 'grupo') return;
+            est.form.datos.deporte = el.getAttribute('data-valor');
+            pintar();
+        },
+        'grupo-dia': el => {
+            if (!est.form || est.form.tipo !== 'grupo') return;
+            const dia = Number(el.getAttribute('data-valor'));
+            const dias = est.form.datos.dias;
+            if (dias.includes(dia)) dias.splice(dias.indexOf(dia), 1);
+            else dias.push(dia);
+            pintar();
+        },
+        'guardar-grupo': () => guardarGrupo(),
+        'dar-baja': el => cambiarActivoAlumno(el.getAttribute('data-id'), false),
+        reactivar: el => cambiarActivoAlumno(el.getAttribute('data-id'), true),
+        'desactivar-grupo': el => cambiarActivoGrupo(el.getAttribute('data-id'), false),
+        'activar-grupo': el => cambiarActivoGrupo(el.getAttribute('data-id'), true),
+        'excel-mes': el => descargarExcelMes(el.getAttribute('data-mes')),
+        'excel-alumnos': () => descargarExcelAlumnos(),
+        'cambiar-conexion': () => {
+            est.volverDeConectar = true;
+            est.fase = 'conectar';
+            pintar();
+        },
+        'cancelar-conectar': () => {
+            est.volverDeConectar = false;
+            est.conectarError = '';
+            est.fase = est.usuario ? 'listo' : 'entrar';
+            pintar();
+        }
+    };
+
+    function alEscribir(el) {
+        const nombre = el.getAttribute('data-campo');
+        if (!nombre) return;
+        const valor = el.value;
+        if (nombre === 'busqueda') {
+            est.busqueda = valor;
+            const resultado = document.getElementById('resultado-alumnos');
+            if (resultado) resultado.innerHTML = listaAlumnosHTML();
+            return;
+        }
+        if (nombre === 'login.email') {
+            est.loginEmail = valor;
+            return;
+        }
+        if (nombre === 'motivo') {
+            if (!est.pasar) return;
+            est.pasar.motivo = valor;
+            app.querySelectorAll('[data-accion="motivo"]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-valor') === valor)));
+            return;
+        }
+        const f = est.form;
+        if (!f) return;
+        const [seccion, clave] = nombre.split('.');
+        if (seccion === 'datos' || seccion === 'grupo') f.datos[clave] = valor;
+        else if (seccion === 'apoderado' && f.apoderados[Number(el.getAttribute('data-indice'))]) f.apoderados[Number(el.getAttribute('data-indice'))][clave] = valor;
+        if (f.tipo !== 'alumno') return;
+        if (clave === 'fecha_nacimiento') {
+            const edad = document.getElementById('texto-edad');
+            if (edad) edad.textContent = L.textoEdad(valor, hoy());
+            const nota = document.getElementById('nota-apoderados');
+            if (nota) nota.textContent = notaApoderados();
+        }
+        if (clave === 'documento' || clave === 'tipo_documento') {
+            const aviso = document.getElementById('aviso-documento');
+            if (aviso) aviso.innerHTML = avisoDocumento();
+        }
+        if (clave === 'tipo_documento') {
+            const documento = document.getElementById('f-datos-documento');
+            const esDni = valor === 'DNI';
+            if (documento) {
+                documento.setAttribute('inputmode', esDni ? 'numeric' : 'text');
+                documento.setAttribute('maxlength', esDni ? '8' : '12');
+            }
+        }
+        guardarBorradorAlumno();
+    }
+
+    app.addEventListener('click', evento => {
+        const el = evento.target.closest('[data-accion]');
+        if (!el || !app.contains(el) || el.tagName === 'INPUT' || el.tagName === 'SELECT') return;
+        const accion = ACCIONES[el.getAttribute('data-accion')];
+        if (!accion) return;
+        evento.preventDefault();
+        accion(el);
+    });
+
+    app.addEventListener('input', evento => alEscribir(evento.target));
+
+    app.addEventListener('change', evento => {
+        const el = evento.target;
+        if (el.tagName === 'SELECT' && el.getAttribute('data-campo')) {
+            alEscribir(el);
+            return;
+        }
+        const accion = el.getAttribute('data-accion');
+        if (accion === 'grupo-alumno' && est.form && est.form.tipo === 'alumno') {
+            const id = el.value;
+            const grupos = est.form.grupos;
+            if (el.checked && !grupos.includes(id)) grupos.push(id);
+            if (!el.checked && grupos.includes(id)) grupos.splice(grupos.indexOf(id), 1);
+            guardarBorradorAlumno();
+            pintar();
+        } else if (accion === 'ver-clave') {
+            const campoClave = document.getElementById(el.getAttribute('data-objetivo'));
+            if (campoClave) campoClave.type = el.checked ? 'text' : 'password';
+        }
+    });
+
+    app.addEventListener('submit', evento => {
+        evento.preventDefault();
+        const form = evento.target;
+        const tipo = form.getAttribute('data-form');
+        if (tipo === 'entrar') entrar(form);
+        else if (tipo === 'conectar') conectar(form);
+        else if (tipo === 'clave') cambiarClave(form);
+        else if (tipo === 'alumno') guardarAlumno();
+        else if (tipo === 'grupo') guardarGrupo();
+    });
+
+    window.addEventListener('hashchange', () => {
+        const { vista, partes } = rutaActual();
+        if (est.pasar && !(vista === 'pasar' && est.pasar.clave === partes[0] + '|' + (L.esFecha(partes[1]) ? partes[1] : hoy()))) est.pasar = null;
+        if (est.form && est.form.ruta !== location.hash) est.form = null;
+        est.cuenta = { error: '', ok: '', guardando: false };
+        if (est.fase === 'listo') {
+            pintar();
+            window.scrollTo(0, 0);
+        }
+    });
+
+    function actualizarSinRed() {
+        if (sinRedEl) sinRedEl.hidden = navigator.onLine !== false;
+    }
+
+    window.addEventListener('online', actualizarSinRed);
+    window.addEventListener('offline', actualizarSinRed);
+
+    // Al volver a la página después de un rato, trae lo que otros guardaron.
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && est.fase === 'listo' && Date.now() - est.cargadoEn > 120000) cargarTodo({ silencioso: true });
+    });
+
+    iniciar();
+})();

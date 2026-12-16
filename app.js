@@ -1676,38 +1676,84 @@ function getBookingTimeError(date, startTime, endTime) {
     return null;
 }
 
+// La cancha pequeña, cuando se arma para vóley, tiene espacio para 2 partidos
+// a la vez. Fútbol y bloqueos siguen ocupando la cancha completa.
+const PEQUENA_VOLEY_MAX = 2;
+
+function isPequenaVoley(court, sport) {
+    return court === 'Pequeña' && sport === 'Vóley';
+}
+
+// Mayor cantidad de reservas que coinciden en un mismo momento dentro de [start, end).
+function maxSimultaneousBookings(events, start, end) {
+    const points = [];
+    events.forEach(event => {
+        const range = getStartAndEndDates(event.date, event.start_time, event.end_time);
+        const from = Math.max(range.start.getTime(), start.getTime());
+        const to = Math.min(range.end.getTime(), end.getTime());
+        if (from < to) points.push([from, 1], [to, -1]);
+    });
+    // A la misma hora, primero sale una reserva y después entra la otra.
+    points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    let current = 0;
+    let max = 0;
+    points.forEach(([, delta]) => {
+        current += delta;
+        if (current > max) max = current;
+    });
+    return max;
+}
+
+// Qué ocupa una cancha en un horario (considerando el cruce de medianoche).
+// blocker: la reserva que impide reservar, o null si se puede.
+// voleyMates: reservas de vóley con las que se compartiría la cancha pequeña.
+// used: cuántas de ellas coinciden a la vez como máximo.
+function getCourtOccupancy(court, sport, start, end, ignoreId) {
+    const sharesVoley = isPequenaVoley(court, sport);
+    const voleyMates = [];
+    for (const event of allEvents) {
+        // Skip current event if editing
+        if (ignoreId && event.id === ignoreId) continue;
+        if (event.court !== court && event.court !== 'Ambas' && court !== 'Ambas') continue;
+
+        const { start: existStart, end: existEnd } = getStartAndEndDates(event.date, event.start_time, event.end_time);
+        // Overlap check formula: (StartA < EndB) AND (EndA > StartB)
+        if (!(start < existEnd && end > existStart)) continue;
+
+        if (sharesVoley && isPequenaVoley(event.court, event.sport)) {
+            voleyMates.push(event);
+        } else {
+            return { blocker: event, voleyMates: [], used: 0, full: false };
+        }
+    }
+    const used = voleyMates.length ? maxSimultaneousBookings(voleyMates, start, end) : 0;
+    const full = used >= PEQUENA_VOLEY_MAX;
+    return { blocker: full ? voleyMates[0] : null, voleyMates, used, full };
+}
+
 // Check overlapping bookings
-function checkOverlaps(id, court, date, startTime, endTime) {
+function checkOverlaps(id, court, date, startTime, endTime, sport) {
     const timeError = getBookingTimeError(date, startTime, endTime);
     if (timeError) return timeError;
     const { start: newStart, end: newEnd } = getStartAndEndDates(date, startTime, endTime);
-    const isOverlap = (startA, endA, startB, endB) => startA < endB && endA > startB;
+    const { blocker: event, voleyMates, full } = getCourtOccupancy(court, sport, newStart, newEnd, id);
+    if (!event) return null; // No conflict
 
-    // Check conflicts on the same court (considering midnight crossing)
-    for (const event of allEvents) {
-        // Skip current event if editing
-        if (event.id === id) continue;
-
-        if (event.court === court || event.court === 'Ambas' || court === 'Ambas') {
-            const { start: existStart, end: existEnd } = getStartAndEndDates(event.date, event.start_time, event.end_time);
-
-            // Overlap check formula: (StartA < EndB) AND (EndA > StartB)
-            if (isOverlap(newStart, newEnd, existStart, existEnd)) {
-                let courtName = '';
-                if (court === 'Ambas') courtName = 'Ambas Canchas';
-                else if (court === 'Grande') courtName = 'Cancha Grande';
-                else if (court === 'Pequeña') courtName = 'Cancha Pequeña';
-
-                let eventCourtName = '';
-                if (event.court === 'Ambas') eventCourtName = 'Ambas Canchas';
-                else if (event.court === 'Grande') eventCourtName = 'Cancha Grande';
-                else if (event.court === 'Pequeña') eventCourtName = 'Cancha Pequeña';
-
-                return `Conflicto de horario: Hay un bloqueo o reserva activa (${event.name} en ${eventCourtName}) que interfiere con este horario en ${courtName} (${event.date} ${event.start_time} - ${event.end_time}).`;
-            }
-        }
+    if (full) {
+        const names = voleyMates
+            .map(e => `${e.name} ${formatTimeHHMM(e.start_time)} - ${formatTimeHHMM(e.end_time)}`)
+            .join(', ');
+        return `Conflicto de horario: La Cancha Pequeña ya tiene ${PEQUENA_VOLEY_MAX} reservas de vóley en este horario (${names}). En vóley caben como máximo ${PEQUENA_VOLEY_MAX} a la vez.`;
     }
-    return null; // No conflict
+
+    const courtNames = { Ambas: 'Ambas Canchas', Grande: 'Cancha Grande', 'Pequeña': 'Cancha Pequeña' };
+    let message = `Conflicto de horario: Hay un bloqueo o reserva activa (${event.name} en ${courtNames[event.court] || ''}) que interfiere con este horario en ${courtNames[court] || ''} (${event.date} ${event.start_time} - ${event.end_time}).`;
+
+    // Si solo hay vóley y aún queda espacio, el problema es que se eligió Fútbol.
+    if (court === 'Pequeña' && sport === 'Fútbol' && !getCourtOccupancy(court, 'Vóley', newStart, newEnd, id).blocker) {
+        message += ' Si la nueva reserva también es de vóley, cambia el deporte a Vóley: en la Cancha Pequeña caben 2 partidos de vóley a la vez.';
+    }
+    return message;
 }
 
 function parseTimeToMinutes(timeStr) {
@@ -2026,7 +2072,7 @@ async function handleSaveBooking(e) {
     }
 
     // 2. Validate time overlaps
-    const overlapMsg = checkOverlaps(bookingIdInput.value, court, date, startTime, endTime);
+    const overlapMsg = checkOverlaps(bookingIdInput.value, court, date, startTime, endTime, sport);
     if (overlapMsg) {
         showBookingError(overlapMsg);
         if (btnSave) {
@@ -3055,25 +3101,19 @@ function updateCourtAvailabilityChecker() {
     let html = '';
 
     courts.forEach(c => {
-        // Find collisions
-        let collision = null;
-        for (const event of allEvents) {
-            let isTargetCourt = (event.court === c.id || event.court === 'Ambas');
-
-            if (isTargetCourt) {
-                const { start: existStart, end: existEnd } = getStartAndEndDates(event.date, event.start_time, event.end_time);
-                // Overlap: StartA < EndB && EndA > StartB
-                if (queryStart < existEnd && queryEnd > existStart) {
-                    collision = event;
-                    break;
-                }
-            }
-        }
+        // Find collisions (en la cancha pequeña entran 2 reservas de vóley a la vez)
+        const occupancy = getCourtOccupancy(c.id, sport, queryStart, queryEnd);
+        const collision = occupancy.blocker;
 
         if (!collision) {
             // Court is FREE
             const inc = calculateBookingIncome({ date: dateStr, startTime, endTime, court: c.id, sport, pelota: false, chaleco: false });
             const estIncome = inc ? inc.total : 0;
+            const voleyLeft = PEQUENA_VOLEY_MAX - occupancy.used;
+            const sharedVoleyInfo = occupancy.voleyMates.length ? `
+                    <div class="checker-time-info" style="color: #fbbf24;">
+                        🏐 Queda ${voleyLeft} de ${PEQUENA_VOLEY_MAX} espacios de vóley. Ya reservó: ${occupancy.voleyMates.map(e => `${escapeHTML(e.name)} (${formatTime12H(e.start_time)} - ${formatTime12H(e.end_time)})`).join(', ')}
+                    </div>` : '';
 
             html += `
             <div class="checker-court-card available" onclick="quickBookCourtFromChecker('${c.id}', '${dateStr}', '${startTime}', '${endTime}', '${sport}')" title="Clic para reservar ${c.name}">
@@ -3082,7 +3122,7 @@ function updateCourtAvailabilityChecker() {
                         <span class="court-dot ${c.dotClass}"></span>
                         <span>${c.name}</span>
                     </div>
-                    <span class="checker-status-badge free"><i data-lucide="check-circle-2"></i> Libre</span>
+                    <span class="checker-status-badge free"><i data-lucide="check-circle-2"></i> ${occupancy.voleyMates.length ? 'Libre para vóley' : 'Libre'}</span>
                 </div>
                 <div class="checker-card-body">
                     <div class="checker-price-row">
@@ -3092,7 +3132,7 @@ function updateCourtAvailabilityChecker() {
                     <div class="checker-time-info">
                         <i data-lucide="clock" style="width: 12px; height: 12px; color: var(--primary);"></i>
                         ${formatTime12H(startTime)} - ${formatTime12H(endTime)} (${durationText})
-                    </div>
+                    </div>${sharedVoleyInfo}
                 </div>
                 <div class="checker-card-action">
                     <button type="button" class="btn-book"><i data-lucide="plus"></i> Reservar</button>
@@ -3104,6 +3144,17 @@ function updateCourtAvailabilityChecker() {
             let clientName = collision.name || 'Ocupado';
             if (clientName.startsWith('🔒 Bloqueo: ')) clientName = clientName.replace('🔒 Bloqueo: ', '');
             else if (clientName.startsWith('🔒 Bloqueo:')) clientName = clientName.replace('🔒 Bloqueo:', '');
+            // Si se está buscando fútbol pero en la pequeña solo hay vóley, avisar que aún entra otro vóley.
+            const voleyStillFits = c.id === 'Pequeña' && sport !== 'Vóley' &&
+                !getCourtOccupancy('Pequeña', 'Vóley', queryStart, queryEnd).blocker;
+            let voleyInfo = '';
+            if (voleyStillFits) {
+                voleyInfo = `
+                    <div class="checker-time-info" style="color: #fbbf24;">🏐 Para vóley aún queda espacio (elige Deporte: Vóley)</div>`;
+            } else if (occupancy.full) {
+                voleyInfo = `
+                    <div class="checker-time-info" style="color: #f87171;">🏐 Vóley completo (${PEQUENA_VOLEY_MAX} de ${PEQUENA_VOLEY_MAX}): ${occupancy.voleyMates.map(e => escapeHTML(e.name)).join(', ')}</div>`;
+            }
 
             html += `
             <div class="checker-court-card occupied" onclick="openEditFromSummary('${collision.id}')" title="Ocupado por ${escapeHTML(clientName)} - Clic para ver detalles">
@@ -3122,7 +3173,7 @@ function updateCourtAvailabilityChecker() {
                         <i data-lucide="calendar" style="width: 12px; height: 12px;"></i>
                         ${formatTime12H(collision.start_time)} - ${formatTime12H(collision.end_time)}
                         <span style="font-size: 10px; background: rgba(239, 68, 68, 0.2); padding: 1px 5px; border-radius: 4px; margin-left: 4px;">${collision.sport || 'Fútbol'}</span>
-                    </div>
+                    </div>${voleyInfo}
                 </div>
                 <div class="checker-card-action">
                     <span class="checker-view-link">Ver reserva &rarr;</span>
@@ -3222,16 +3273,30 @@ function updateAvailabilityGrid() {
         html += `<td style="padding: 10px 16px; font-weight: 600; color: var(--text-primary); border-bottom: 1px solid rgba(255, 255, 255, 0.04);">${slot.displayTime}</td>`;
 
         courts.forEach(court => {
-            const booking = allEvents.find(e => {
+            const slotBookings = allEvents.filter(e => {
                 if (e.court === court || e.court === 'Ambas') {
                     const { start: existStart, end: existEnd } = getStartAndEndDates(e.date, e.start_time, e.end_time);
                     return existStart < slot.endDate && existEnd > slot.startDate;
                 }
                 return false;
             });
+            const booking = slotBookings[0];
+            // Cancha pequeña usada solo para vóley: se muestran todas y si queda espacio, el botón para el otro vóley.
+            const onlySharedVoley = court === 'Pequeña' && slotBookings.length > 0 &&
+                slotBookings.every(e => isPequenaVoley(e.court, e.sport));
 
             html += `<td style="padding: 6px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.04); text-align: center;">`;
-            if (booking) {
+            if (onlySharedVoley) {
+                slotBookings.forEach(b => {
+                    html += `<span class="availability-booked-badge court-pequena is-voley" onclick="openEditFromSummary('${b.id}')" title="Reservado: ${escapeHTML(b.name)} (${b.sport})" style="margin-bottom: 4px; display: block;">🏐 ${escapeHTML(b.name)}</span>`;
+                });
+                const voleyLeft = PEQUENA_VOLEY_MAX - maxSimultaneousBookings(slotBookings, slot.startDate, slot.endDate);
+                if (voleyLeft > 0) {
+                    html += `<button type="button" class="availability-slot-btn" data-free="${voleyLeft}" data-voley="1" onclick="openBookingFromGrid('${slot.bookingDateStr}', '${slot.startStr}', '${slot.endStr}', '${court}', 'Vóley')" title="Aún entra otro partido de vóley en la Cancha Pequeña">
+                        <i data-lucide="plus" style="width: 11px; height: 11px;"></i> Vóley (${voleyLeft} libre)
+                    </button>`;
+                }
+            } else if (booking) {
                 const isBlock = booking.sport === 'Bloqueo';
                 if (isBlock) {
                     let blockReason = booking.name;
@@ -3266,12 +3331,13 @@ function updateAvailabilityGrid() {
 }
 
 // Global function to trigger modal open from availability grid cells
-window.openBookingFromGrid = function (dateStr, startTime, endTime, court) {
+window.openBookingFromGrid = function (dateStr, startTime, endTime, court, sport) {
     openBookingModal(null, {
         date: dateStr,
         start_time: startTime,
         end_time: endTime,
-        court: court
+        court: court,
+        sport: sport
     });
 };
 

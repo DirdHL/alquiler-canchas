@@ -2319,6 +2319,15 @@ select option {
         font-size: 11px !important;
     }
 
+    /* Los Pinos: vóley en la cancha pequeña (entran 2 a la vez) */
+    .availability-booked-badge.court-pequena.is-voley::after {
+        content: '🏐';
+    }
+
+    .availability-slot-btn[data-voley]::after {
+        content: '+🏐';
+    }
+
     /* Simplify Blocked badges */
     .availability-blocked-badge {
         font-size: 0 !important;
