@@ -1,5 +1,5 @@
 -- =====================================================================
--- ACADEMIA (natación y vóley): tablas, permisos y funciones en Supabase
+-- ACADEMIA (natación, vóley y fútbol): tablas, permisos y funciones en Supabase
 -- =====================================================================
 -- Cómo instalarlo (una sola vez; se puede volver a correr sin perder datos):
 --
@@ -49,12 +49,16 @@ create table if not exists public.academia_grupos (
     creado_en timestamptz not null default now(),
     actualizado_en timestamptz not null default now(),
     actualizado_por text,
-    constraint academia_grupos_deporte_valido check (deporte in ('natacion', 'voley')),
+    constraint academia_grupos_deporte_valido check (deporte in ('natacion', 'voley', 'futbol')),
     constraint academia_grupos_nombre_valido check (length(trim(nombre)) between 1 and 60),
     constraint academia_grupos_dias_validos check (cardinality(dias) between 1 and 7 and dias <@ array[1, 2, 3, 4, 5, 6, 7]::smallint[]),
     constraint academia_grupos_horas_validas check (hora_fin > hora_inicio),
     constraint academia_grupos_cupo_valido check (cupo is null or cupo between 1 and 200)
 );
+-- Fútbol se agregó después: si la tabla ya existía, esto actualiza la regla de deportes.
+alter table public.academia_grupos drop constraint if exists academia_grupos_deporte_valido;
+alter table public.academia_grupos add constraint academia_grupos_deporte_valido
+    check (deporte in ('natacion', 'voley', 'futbol'));
 
 create table if not exists public.academia_alumnos (
     id uuid primary key default gen_random_uuid(),

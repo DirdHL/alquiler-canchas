@@ -1,4 +1,4 @@
-/* Academia (natación y vóley). Mismos colores y letras que el molde que vio la academia. */
+/* Academia (natación, vóley y fútbol). Mismos colores y letras que el molde que vio la academia. */
 
 :root {
     --fondo: #EEF3F7;
@@ -13,6 +13,9 @@
     --natacion-suave: #DCEBF7;
     --voley: #A84B0A;
     --voley-suave: #FBE7D3;
+    /* Fútbol en morado: el verde ya significa "vino" en las listas. */
+    --futbol: #6B2FB3;
+    --futbol-suave: #EEE5FA;
     --verde: #12603A;
     --verde-suave: #DDF3E8;
     --rojo: #A11B1B;
@@ -256,6 +259,8 @@ button:disabled { cursor: default; opacity: .6; }
 }
 
 .segmentado.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.segmentado.cuatro { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.segmentado.cuatro button { padding: 0 2px; font-size: 14px; }
 
 .segmentado button {
     min-height: 40px;
@@ -270,6 +275,7 @@ button:disabled { cursor: default; opacity: .6; }
 .segmentado button[aria-pressed="true"] { background: var(--texto); color: #FFFFFF; }
 .segmentado button.seg-natacion[aria-pressed="true"] { background: var(--natacion); }
 .segmentado button.seg-voley[aria-pressed="true"] { background: var(--voley); }
+.segmentado button.seg-futbol[aria-pressed="true"] { background: var(--futbol); }
 
 .chips, .chips-desplazables { display: flex; gap: 8px; flex-wrap: wrap; }
 .chips-desplazables { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
@@ -313,6 +319,7 @@ button:disabled { cursor: default; opacity: .6; }
 
 .borde-natacion { border-left: 6px solid var(--natacion); }
 .borde-voley { border-left: 6px solid var(--voley); }
+.borde-futbol { border-left: 6px solid var(--futbol); }
 
 .subtitulo { margin: 4px 2px 0; font-size: 17px; font-weight: 700; }
 .tarjeta .subtitulo { margin: 0 0 4px; }
@@ -327,6 +334,7 @@ button:disabled { cursor: default; opacity: .6; }
 .texto-deporte { font-size: 13px; font-weight: 700; }
 .deporte-natacion.texto-deporte, .subtitulo.deporte-natacion { color: var(--natacion); }
 .deporte-voley.texto-deporte, .subtitulo.deporte-voley { color: var(--voley); }
+.deporte-futbol.texto-deporte, .subtitulo.deporte-futbol { color: var(--futbol); }
 
 .fila-entre { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
@@ -357,6 +365,7 @@ button:disabled { cursor: default; opacity: .6; }
 }
 .etiqueta.deporte-natacion { background: var(--natacion-suave); color: var(--natacion); }
 .etiqueta.deporte-voley { background: var(--voley-suave); color: var(--voley); }
+.etiqueta.deporte-futbol { background: var(--futbol-suave); color: var(--futbol); }
 
 .nota-caja {
     display: flex;
@@ -557,6 +566,7 @@ button:disabled { cursor: default; opacity: .6; }
 }
 .avatar-natacion { background: var(--natacion-suave); color: var(--natacion); }
 .avatar-voley { background: var(--voley-suave); color: var(--voley); }
+.avatar-futbol { background: var(--futbol-suave); color: var(--futbol); }
 
 .contador { margin: 0 2px; color: var(--texto-2); font-size: 14px; }
 

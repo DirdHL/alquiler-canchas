@@ -1,5 +1,5 @@
 /*
- * Academia (natación y vóley): reglas y cálculos, sin pantalla ni base de datos.
+ * Academia (natación, vóley y fútbol): reglas y cálculos, sin pantalla ni base de datos.
  * Lo usa academia.js en el navegador y tests/academia-logica.test.cjs en las pruebas.
  * Las fechas van como texto 'AAAA-MM-DD' en hora local, para no correrse de día.
  */
@@ -10,7 +10,9 @@
     const DIAS_CORTOS = ['', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
     const DIAS_MINI = ['', 'Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
     const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-    const DEPORTES = { natacion: 'Natación', voley: 'Vóley' };
+    // En este orden salen en los selectores, las listas y el Excel.
+    const DEPORTES = { natacion: 'Natación', voley: 'Vóley', futbol: 'Fútbol' };
+    const ORDEN_DEPORTES = Object.keys(DEPORTES);
     const PARENTESCOS = ['Mamá', 'Papá', 'Abuelo/a', 'Tío/a', 'Hermano/a', 'Otro'];
     const TIPOS_DOCUMENTO = { DNI: 'DNI', CE: 'Carné de extranjería', PAS: 'Pasaporte' };
     const MAYORIA_DE_EDAD = 18;
@@ -183,7 +185,7 @@
     }
 
     function ordenarGrupos(grupos) {
-        return grupos.slice().sort((a, b) => (a.deporte === b.deporte ? 0 : a.deporte === 'natacion' ? -1 : 1)
+        return grupos.slice().sort((a, b) => ORDEN_DEPORTES.indexOf(a.deporte) - ORDEN_DEPORTES.indexOf(b.deporte)
             || minutos(a.hora_inicio) - minutos(b.hora_inicio)
             || String(a.nombre).localeCompare(String(b.nombre), 'es'));
     }

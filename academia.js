@@ -1,5 +1,5 @@
 /*
- * Academia (natación y vóley): pasar lista, lista del mes y registro de alumnos.
+ * Academia (natación, vóley y fútbol): pasar lista, lista del mes y registro de alumnos.
  * Se entra con correo y contraseña (Supabase Auth). Las tablas y los permisos están en
  * academia_supabase.sql; las reglas (faltas, edades, DNI, celulares) en academia-logica.js.
  * No depende de las demás páginas del sistema.
@@ -22,7 +22,11 @@
     const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
 
     const ROLES = { admin: 'Administrador', recepcion: 'Recepción', profesor: 'Profesor' };
-    const MOTIVOS = { comunes: ['Feriado', 'Lluvia', 'El profesor no vino'], natacion: 'Piscina cerrada', voley: 'Cancha no disponible' };
+    const MOTIVOS = { comunes: ['Feriado', 'Lluvia', 'El profesor no vino'], natacion: 'Piscina cerrada', voley: 'Cancha no disponible', futbol: 'Cancha no disponible' };
+    // Inicio del nombre de cada hoja del Excel (las hojas aceptan pocas letras).
+    const PREFIJO_HOJA = { natacion: 'Nat ', voley: 'Vóley ', futbol: 'Fútbol ' };
+    // Clase del selector según cuántos botones tiene (2 es el normal).
+    const COLUMNAS = { 3: ' tres', 4: ' cuatro' };
     const CELDAS = {
         vino: ['✓', 'vino'],
         falto: ['F', 'faltó'],
@@ -230,6 +234,9 @@
         if (codigo === '42501') return 'Tu usuario no tiene permiso para hacer esto.';
         if (codigo === 'PGRST301' || codigo === 'PGRST303' || /jwt/i.test(texto)) return 'Tu sesión venció. Sal y vuelve a entrar.';
         if (codigo === 'PGRST116') return 'No se encontró o no tienes permiso para cambiarlo.';
+        if (codigo === '23514' && /deporte_valido/.test(texto)) {
+            return 'La nube todavía no acepta este deporte. Pide al administrador que vuelva a correr academia_supabase.sql en Supabase.';
+        }
         if (['23514', '22P02', '22007', '22008', '23502'].includes(codigo)) return 'Algún dato no es válido. Revisa lo que escribiste.';
         if (codigo === '22023' || codigo === 'P0002') return texto;
         if (['PGRST202', 'PGRST205', '42883', '42P01'].includes(codigo) || /could not find|schema cache|does not exist/i.test(texto)) {
@@ -626,8 +633,8 @@
     }
 
     function selectorDeporte(contexto, actual, conTodos) {
-        const opciones = (conTodos ? [['todos', 'Todos']] : []).concat([['natacion', 'Natación'], ['voley', 'Vóley']]);
-        return '<div class="segmentado' + (conTodos ? ' tres' : '') + '" role="group" aria-label="Deporte">' + opciones.map(([valor, texto]) =>
+        const opciones = (conTodos ? [['todos', 'Todos']] : []).concat(Object.entries(L.DEPORTES));
+        return '<div class="segmentado' + (COLUMNAS[opciones.length] || '') + '" role="group" aria-label="Deporte">' + opciones.map(([valor, texto]) =>
             '<button type="button" class="seg-' + valor + '" data-accion="deporte" data-contexto="' + contexto + '" data-valor="' + valor + '"'
             + ' data-foco="dep-' + contexto + '-' + valor + '" aria-pressed="' + (actual === valor) + '">' + texto + '</button>').join('') + '</div>';
     }
@@ -642,7 +649,7 @@
     function vacioSinHorarios() {
         return '<div class="vacio">' + icono('calendar-clock', 'icono-grande') + '<p><strong>Todavía no hay horarios.</strong></p>'
             + (puedeHorarios()
-                ? '<p>Crea los horarios de natación y vóley para empezar a pasar lista.</p><a class="boton boton-primario" href="#nuevo-horario">' + icono('plus') + 'Crear el primer horario</a>'
+                ? '<p>Crea los horarios de natación, vóley y fútbol para empezar a pasar lista.</p><a class="boton boton-primario" href="#nuevo-horario">' + icono('plus') + 'Crear el primer horario</a>'
                 : '<p>Pide al administrador que cree los horarios.</p>')
             + '</div>';
     }
@@ -687,7 +694,7 @@
 
     function pantallaEntrar() {
         return '<main class="pantalla-centro"><section class="tarjeta tarjeta-entrar">'
-            + '<span class="sobretitulo">Academia</span><h1>Natación y vóley</h1>'
+            + '<span class="sobretitulo">Academia</span><h1>Natación, vóley y fútbol</h1>'
             + '<p class="texto-2">Entra con tu correo y tu contraseña.</p>'
             + '<form data-form="entrar" class="formulario" novalidate>'
             + '<div class="campo"><label for="correo">Correo</label><input id="correo" name="correo" type="email" inputmode="email" '
@@ -1407,7 +1414,7 @@
                 + (puedeHorarios() ? '<a href="#nuevo-horario">Crea uno primero</a>.' : 'Pide al administrador que los cree.') + '</p></section>';
         }
         html += '<p class="aviso-campo">Marca uno o más.</p>';
-        ['natacion', 'voley'].forEach(dep => {
+        Object.keys(L.DEPORTES).forEach(dep => {
             const delDeporte = visibles.filter(g => g.deporte === dep);
             if (!delDeporte.length) return;
             html += '<fieldset class="grupo-check"><legend class="texto-deporte deporte-' + dep + '">' + L.DEPORTES[dep] + '</legend>'
@@ -1562,7 +1569,7 @@
         if (!est.grupos.length) {
             cuerpo = vacioSinHorarios();
         } else {
-            ['natacion', 'voley'].forEach(dep => {
+            Object.keys(L.DEPORTES).forEach(dep => {
                 const lista = activos.filter(g => g.deporte === dep);
                 if (lista.length) cuerpo += '<h2 class="subtitulo deporte-' + dep + '">' + L.DEPORTES[dep] + '</h2><ul class="lista-tarjetas">' + lista.map(tarjetaGrupoLista).join('') + '</ul>';
             });
@@ -1634,7 +1641,7 @@
                 tipo: 'grupo', ruta, id: g ? g.id : null, errores: [], guardando: false,
                 datos: g
                     ? { deporte: g.deporte, nombre: g.nombre, dias: (g.dias || []).slice(), hora_inicio: String(g.hora_inicio).slice(0, 5), hora_fin: String(g.hora_fin).slice(0, 5), profesor: g.profesor || '', cupo: g.cupo ? String(g.cupo) : '' }
-                    : { deporte: est.deporte.horarios === 'voley' ? 'voley' : 'natacion', nombre: '', dias: [], hora_inicio: '', hora_fin: '', profesor: '', cupo: '' }
+                    : { deporte: L.DEPORTES[est.deporte.horarios] ? est.deporte.horarios : 'natacion', nombre: '', dias: [], hora_inicio: '', hora_fin: '', profesor: '', cupo: '' }
             };
         }
         const f = est.form;
@@ -1643,7 +1650,7 @@
             ? '<div class="errores" id="errores-form" role="alert" tabindex="-1"><strong>Revisa esto:</strong><ul>' + f.errores.map(e => '<li>' + esc(e) + '</li>').join('') + '</ul></div>'
             : '';
         cuerpo += '<form data-form="grupo" class="formulario" novalidate><section class="tarjeta">'
-            + '<fieldset class="campo"><legend>Deporte</legend><div class="segmentado" role="group" aria-label="Deporte">' + ['natacion', 'voley'].map(dep =>
+            + '<fieldset class="campo"><legend>Deporte</legend><div class="segmentado' + (COLUMNAS[Object.keys(L.DEPORTES).length] || '') + '" role="group" aria-label="Deporte">' + Object.keys(L.DEPORTES).map(dep =>
                 '<button type="button" class="seg-' + dep + '" data-accion="grupo-deporte" data-valor="' + dep + '" data-foco="gdep-' + dep + '" aria-pressed="' + (d.deporte === dep) + '">' + L.DEPORTES[dep] + '</button>').join('') + '</div></fieldset>'
             + campo('grupo.nombre', 'Nombre del grupo', d.nombre, { maxlength: 60, ayuda: 'Por ejemplo: Básico, Intermedio, Sub-12, Adultos.' })
             + '<fieldset class="campo"><legend>Días de clase</legend><div class="dias-semana">' + [1, 2, 3, 4, 5, 6, 7].map(n =>
@@ -1880,7 +1887,7 @@
         const usados = new Set();
         grupos.forEach(grupo => {
             const lista = listaDelGrupo(grupo, mes, datos);
-            const hoja = libro.addWorksheet(nombreHoja((grupo.deporte === 'natacion' ? 'Nat ' : 'Vóley ') + grupo.nombre, usados));
+            const hoja = libro.addWorksheet(nombreHoja((PREFIJO_HOJA[grupo.deporte] || '') + grupo.nombre, usados));
             hoja.addRow([L.DEPORTES[grupo.deporte] + ' · ' + grupo.nombre]).font = { bold: true, size: 14 };
             hoja.addRow([L.textoDias(grupo.dias) + ' · ' + L.rangoHoras(grupo) + (grupo.profesor ? ' · Profesor: ' + grupo.profesor : '')]);
             hoja.addRow(['Asistencia de ' + L.nombreMes(mes) + (lista.porcentaje === null ? '' : ' · ' + lista.porcentaje + ' % de asistencia')]);

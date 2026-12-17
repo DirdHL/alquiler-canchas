@@ -172,9 +172,11 @@ test('nombres, búsqueda y orden', () => {
     const grupos = [
         { id: 'v', deporte: 'voley', nombre: 'Sub-12', hora_inicio: '09:00' },
         { id: 'n2', deporte: 'natacion', nombre: 'Avanzado', hora_inicio: '18:00' },
+        { id: 'f', deporte: 'futbol', nombre: 'Sub-10', hora_inicio: '08:00' },
         { id: 'n1', deporte: 'natacion', nombre: 'Básico', hora_inicio: '16:00' }
     ];
-    assert.deepEqual(L.ordenarGrupos(grupos).map(g => g.id), ['n1', 'n2', 'v']);
+    assert.deepEqual(L.ordenarGrupos(grupos).map(g => g.id), ['n1', 'n2', 'v', 'f']);
+    assert.deepEqual(L.ordenarGrupos(grupos.slice().reverse()).map(g => g.id), ['n1', 'n2', 'v', 'f']);
 });
 
 test('a quién avisar y qué mensaje mandar', () => {
@@ -198,6 +200,7 @@ test('a quién avisar y qué mensaje mandar', () => {
     const contactoAdulto = L.contactoDe(adulto);
     assert.equal(contactoAdulto.etiqueta, 'Luis (otro)');
     assert.match(L.mensajeFalta({ alumno: adulto, contacto: contactoAdulto, grupo: GRUPO, fecha: '2026-12-16', hoy: '2026-12-16' }), /^Hola Luis, .* Hoy Rosa no vino a su clase/);
+    assert.match(L.mensajeFalta({ alumno, contacto, grupo: { ...GRUPO, deporte: 'futbol' }, fecha: '2026-12-16', hoy: '2026-12-16' }), /su clase de fútbol de las 4:00 pm/);
 });
 
 test('validar alumno antes de guardar', () => {
@@ -239,5 +242,7 @@ test('validar horario', () => {
     assert.deepEqual(L.validarGrupo({ ...bueno, hora_fin: '15:00' }), ['La hora de fin debe ser después de la de inicio.']);
     assert.deepEqual(L.validarGrupo({ ...bueno, dias: [] }), ['Elige al menos un día.']);
     assert.deepEqual(L.validarGrupo({ ...bueno, cupo: '0' }), ['El cupo debe ser un número entre 1 y 200.']);
-    assert.deepEqual(L.validarGrupo({ ...bueno, deporte: 'futbol', nombre: ' ' }), ['Escribe el nombre del grupo.', 'Elige el deporte.']);
+    assert.deepEqual(L.validarGrupo({ ...bueno, deporte: 'voley' }), []);
+    assert.deepEqual(L.validarGrupo({ ...bueno, deporte: 'futbol' }), []);
+    assert.deepEqual(L.validarGrupo({ ...bueno, deporte: 'tenis', nombre: ' ' }), ['Escribe el nombre del grupo.', 'Elige el deporte.']);
 });
