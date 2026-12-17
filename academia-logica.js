@@ -303,22 +303,16 @@
         return { tipo: 'mas_tarde', texto: 'Empieza a las ' + horaCorta(grupo.hora_inicio) };
     }
 
-    // A quién escribir por un alumno: su primer apoderado con celular, o el propio alumno.
+    // A quién escribir por un alumno: su primer apoderado con celular. Los alumnos no tienen
+    // celular propio (casi todos son menores), así que si no hay apoderado no hay a quién avisar.
     function contactoDe(alumno) {
         const apoderado = (alumno.apoderados || []).find(a => celularValido(a.celular));
-        if (apoderado) {
-            return {
-                nombre: primerNombre(apoderado.nombre),
-                etiqueta: primerNombre(apoderado.nombre) + (apoderado.parentesco ? ' (' + apoderado.parentesco.toLowerCase() + ')' : ''),
-                celular: limpiarCelular(apoderado.celular),
-                esApoderado: true
-            };
-        }
-        if (celularValido(alumno.celular)) {
-            const nombre = primerNombre(alumno.nombres);
-            return { nombre, etiqueta: nombre, celular: limpiarCelular(alumno.celular), esApoderado: false };
-        }
-        return null;
+        if (!apoderado) return null;
+        return {
+            nombre: primerNombre(apoderado.nombre),
+            etiqueta: primerNombre(apoderado.nombre) + (apoderado.parentesco ? ' (' + apoderado.parentesco.toLowerCase() + ')' : ''),
+            celular: limpiarCelular(apoderado.celular)
+        };
     }
 
     function enlaceWhatsApp(celular, texto) {
@@ -332,8 +326,7 @@
         const deporte = (DEPORTES[grupo.deporte] || '').toLowerCase();
         const hora = horaCorta(grupo.hora_inicio);
         const cuando = !fecha || fecha === hoy ? 'Hoy' : 'El ' + fechaLarga(fecha);
-        const quien = contacto.esApoderado ? ' ' + primerNombre(alumno.nombres) : '';
-        return 'Hola ' + contacto.nombre + ', le saludamos de la academia. ' + cuando + quien
+        return 'Hola ' + contacto.nombre + ', le saludamos de la academia. ' + cuando + ' ' + primerNombre(alumno.nombres)
             + ' no vino a su clase de ' + deporte + ' de las ' + hora + '. ¿Todo bien?';
     }
 
@@ -341,8 +334,7 @@
         const deporte = (DEPORTES[grupo.deporte] || '').toLowerCase();
         const dias = listaNombres(fechas.map(f => String(partes(f).d)));
         const mes = MESES[partes(fechas[0]).m - 1];
-        const quien = contacto.esApoderado ? primerNombre(alumno.nombres) + ' faltó' : 'Faltó';
-        return 'Hola ' + contacto.nombre + ', le saludamos de la academia. ' + quien + ' ' + fechas.length
+        return 'Hola ' + contacto.nombre + ', le saludamos de la academia. ' + primerNombre(alumno.nombres) + ' faltó ' + fechas.length
             + ' veces este mes a su clase de ' + deporte + ' (el ' + dias + ' de ' + mes + '). ¿Todo bien? Cualquier cosa nos avisa.';
     }
 
@@ -356,9 +348,7 @@
         const edad = calcularEdad(datos.fecha_nacimiento, hoy);
         if (!datos.fecha_nacimiento) errores.push('Escribe la fecha de nacimiento.');
         else if (edad === null || edad < 1 || edad > 100 || datos.fecha_nacimiento > hoy) errores.push('Revisa la fecha de nacimiento.');
-        if (String(datos.celular ?? '').trim() && !celularValido(datos.celular)) {
-            errores.push('El celular del alumno debe tener 9 números y empezar con 9.');
-        }
+        // Si es mayor de edad, los apoderados (contactos) son opcionales.
         const apoderados = (datos.apoderados || []).filter(a => [a.nombre, a.documento, a.celular].some(v => String(v ?? '').trim()));
         const menor = edad !== null && edad < MAYORIA_DE_EDAD;
         if (menor && apoderados.length === 0) errores.push('Es menor de edad: registra al menos un apoderado.');
@@ -368,9 +358,6 @@
             if (!celularValido(a.celular)) errores.push('El celular' + quien + ' debe tener 9 números y empezar con 9.');
             if (String(a.documento ?? '').trim() && !/^\d{8}$/.test(String(a.documento).trim())) errores.push('El DNI' + quien + ' debe tener 8 números.');
         });
-        if (!menor && apoderados.length === 0 && !String(datos.celular ?? '').trim()) {
-            errores.push('Escribe un celular: del alumno o de un apoderado.');
-        }
         if (!(datos.grupos || []).length) errores.push('Elige al menos un horario.');
         return errores;
     }

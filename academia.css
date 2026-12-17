@@ -384,7 +384,6 @@ button:disabled { cursor: default; opacity: .6; }
 .vacio .icono-grande { color: var(--borde-fuerte); }
 
 .error-texto { color: var(--rojo); font-weight: 600; font-size: 14px; }
-.ok-texto { color: var(--verde); font-weight: 600; font-size: 14px; }
 
 .otros {
     padding: 12px 14px;

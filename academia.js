@@ -32,7 +32,8 @@
     };
 
     const SEL_GRUPO = 'id,deporte,nombre,dias,hora_inicio,hora_fin,profesor,cupo,activo';
-    const SEL_ALUMNO = 'id,tipo_documento,documento,nombres,apellidos,fecha_nacimiento,celular,salud,notas,activo,creado_en,actualizado_en,actualizado_por,'
+    // El alumno no tiene celular propio (casi todos son menores): el contacto va en sus apoderados.
+    const SEL_ALUMNO = 'id,tipo_documento,documento,nombres,apellidos,fecha_nacimiento,salud,notas,activo,creado_en,actualizado_en,actualizado_por,'
         + 'apoderados:academia_apoderados(id,nombre,parentesco,documento,celular,orden),'
         + 'inscripciones:academia_inscripciones(id,grupo_id,activo,desde)';
     const SEL_CLASE = 'id,grupo_id,fecha,estado,motivo,actualizado_en,actualizado_por,asistencias:academia_asistencias(alumno_id,estado)';
@@ -58,7 +59,6 @@
         'triangle-alert': '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
         'clock': '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
         'user-plus': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/>',
-        'key-round': '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
         'circle-user': '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/>',
         'info': '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
         'user-x': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" x2="22" y1="8" y2="13"/><line x1="22" x2="17" y1="8" y2="13"/>',
@@ -89,8 +89,7 @@
         ultimoGrupoMes: '',
         mesFicha: null,
         pasar: null,
-        form: null,
-        cuenta: { error: '', ok: '', guardando: false }
+        form: null
     };
 
     // ---------- Ayudas ----------
@@ -244,14 +243,6 @@
         if ((error && error.code === 'invalid_credentials') || /invalid login credentials/i.test(texto)) return 'Correo o contraseña incorrectos.';
         if (/email not confirmed/i.test(texto)) return 'Ese correo no está confirmado. En Supabase, al crear el usuario, marca «Auto Confirm User».';
         if ((error && error.status === 429) || /too many|rate limit/i.test(texto)) return 'Demasiados intentos. Espera unos minutos y vuelve a probar.';
-        return mensajeError(error);
-    }
-
-    function mensajeErrorClave(error) {
-        const texto = String(error && error.message || '');
-        if (/different from the old/i.test(texto)) return 'La contraseña nueva tiene que ser distinta a la actual.';
-        if (/weak|at least|characters/i.test(texto)) return 'Esa contraseña es muy débil. Usa al menos 8 caracteres, con letras y números.';
-        if (/reauth/i.test(texto)) return 'Por seguridad, sal, vuelve a entrar y cámbiala enseguida.';
         return mensajeError(error);
     }
 
@@ -509,7 +500,7 @@
         clearTimeout(temporizadorBorrador);
         temporizadorBorrador = setTimeout(() => {
             const d = f.datos;
-            const vacio = !['nombres', 'apellidos', 'documento', 'fecha_nacimiento', 'celular', 'salud', 'notas'].some(c => String(d[c] || '').trim())
+            const vacio = !['nombres', 'apellidos', 'documento', 'fecha_nacimiento', 'salud', 'notas'].some(c => String(d[c] || '').trim())
                 && !f.apoderados.some(ap => [ap.nombre, ap.documento, ap.celular].some(v => String(v || '').trim()))
                 && !f.grupos.length;
             try {
@@ -1212,8 +1203,7 @@
             + dato('Edad', edad !== null ? plural(edad, 'año', 'años') + (edad < L.MAYORIA_DE_EDAD ? ' (menor)' : '') : '—')
             + dato('Nacimiento', L.fechaCorta(a.fecha_nacimiento))
             + dato(L.TIPOS_DOCUMENTO[a.tipo_documento] || 'Documento', a.documento)
-            + (a.celular ? dato('Celular', L.celularBonito(a.celular)) : '')
-            + '</dl>' + (a.celular ? botonesContacto(a.celular) : '') + '</section>';
+            + '</dl></section>';
         if (a.salud) cuerpo += '<div class="nota-caja nota-ambar">' + icono('info') + '<div><strong>Salud:</strong> ' + esc(a.salud) + '</div></div>';
         cuerpo += '<section class="tarjeta"><h2 class="subtitulo">' + (apoderados.length > 1 ? 'Padres o apoderados' : 'Padre, madre o apoderado') + '</h2>'
             + (apoderados.length ? apoderados.map(ap => '<div class="apoderado"><div class="fila-entre"><strong>' + esc(ap.nombre) + '</strong>'
@@ -1280,7 +1270,7 @@
                 tipo: 'alumno', ruta, id: a.id,
                 datos: {
                     nombres: a.nombres, apellidos: a.apellidos, tipo_documento: a.tipo_documento, documento: a.documento,
-                    fecha_nacimiento: a.fecha_nacimiento, celular: a.celular || '', salud: a.salud || '', notas: a.notas || ''
+                    fecha_nacimiento: a.fecha_nacimiento, salud: a.salud || '', notas: a.notas || ''
                 },
                 apoderados: (a.apoderados || []).slice().sort((x, y) => x.orden - y.orden)
                     .map(ap => ({ nombre: ap.nombre, parentesco: ap.parentesco || '', documento: ap.documento || '', celular: ap.celular })),
@@ -1292,7 +1282,7 @@
         }
         const nuevo = {
             tipo: 'alumno', ruta, id: null,
-            datos: { nombres: '', apellidos: '', tipo_documento: 'DNI', documento: '', fecha_nacimiento: '', celular: '', salud: '', notas: '' },
+            datos: { nombres: '', apellidos: '', tipo_documento: 'DNI', documento: '', fecha_nacimiento: '', salud: '', notas: '' },
             apoderados: [apoderadoVacio()], grupos: [], errores: [], guardando: false, recuperado: false
         };
         const borrador = leerBorradorAlumno();
@@ -1381,7 +1371,6 @@
             + '<p class="aviso-campo" id="aviso-documento" aria-live="polite">' + avisoDocumento() + '</p>'
             + campo('datos.fecha_nacimiento', 'Fecha de nacimiento', d.fecha_nacimiento, { tipo: 'date', max: hoyISO })
             + '<p class="aviso-campo" id="texto-edad" aria-live="polite">' + esc(L.textoEdad(d.fecha_nacimiento, hoyISO)) + '</p>'
-            + campo('datos.celular', 'Celular del alumno (opcional)', d.celular, { tipo: 'tel', inputmode: 'tel', maxlength: 15, ayuda: 'Si es mayor de edad o tiene su propio celular.' })
             + campoArea('datos.salud', 'Salud (opcional)', d.salud, 'Alergias, asma u otra cosa que el profesor deba saber.')
             + '</section>'
             + '<section class="tarjeta"><h2 class="subtitulo">Padres o apoderados</h2><p class="aviso-campo" id="nota-apoderados">' + esc(notaApoderados()) + '</p>'
@@ -1461,7 +1450,6 @@
             nombres: d.nombres.trim().replace(/\s+/g, ' '),
             apellidos: d.apellidos.trim().replace(/\s+/g, ' '),
             fecha_nacimiento: d.fecha_nacimiento,
-            celular: d.celular.trim() ? L.limpiarCelular(d.celular) : '',
             salud: d.salud.trim(),
             notas: d.notas.trim()
         };
@@ -1747,20 +1735,16 @@
 
     // ---------- Mi cuenta ----------
 
+    // A propósito no hay "cambiar mi contraseña": las contraseñas las pone y las cambia solo el
+    // administrador desde Supabase (ver academia_supabase.sql).
     function vistaCuenta() {
         const u = est.usuario;
-        const c = est.cuenta;
         let cuerpo = '<section class="tarjeta"><div class="fila-usuario"><span class="avatar" aria-hidden="true">' + esc(inicialesNombre(u.nombre)) + '</span>'
             + '<div><strong>' + esc(u.nombre) + '</strong><br><span class="texto-2">' + esc(u.email) + '</span><br>'
-            + '<span class="pildora pildora-gris">' + esc(ROLES[u.rol] || u.rol) + '</span></div></div></section>';
-        cuerpo += '<section class="tarjeta"><h2 class="subtitulo">Cambiar mi contraseña</h2><form data-form="clave" class="formulario" novalidate>'
-            + '<div class="campo"><label for="clave-nueva">Contraseña nueva</label><input id="clave-nueva" name="nueva" type="password" autocomplete="new-password"></div>'
-            + '<div class="campo"><label for="clave-repetir">Repite la contraseña nueva</label><input id="clave-repetir" name="repetir" type="password" autocomplete="new-password"></div>'
-            + '<p class="aviso-campo">Mínimo 8 caracteres.</p>'
-            + (c.error ? '<p class="error-texto" role="alert">' + esc(c.error) + '</p>' : '')
-            + (c.ok ? '<p class="ok-texto" role="status">' + esc(c.ok) + '</p>' : '')
-            + '<button type="submit" class="boton boton-primario"' + (c.guardando ? ' disabled' : '') + '>' + icono('key-round') + (c.guardando ? 'Guardando…' : 'Cambiar contraseña') + '</button>'
-            + '</form></section>';
+            + '<span class="pildora pildora-gris">' + esc(ROLES[u.rol] || u.rol) + '</span></div></div>'
+            + '<p class="texto-2 chico">' + (u.rol === 'admin'
+                ? 'Las contraseñas se crean y se cambian en Supabase, en Authentication → Users.'
+                : 'Tu contraseña solo la cambia el administrador de la academia.') + '</p></section>';
         cuerpo += '<div class="botones-columna">'
             + '<button type="button" class="boton boton-secundario" data-accion="actualizar">' + icono('refresh-cw') + 'Actualizar los datos</button>'
             + '<button type="button" class="boton boton-peligro" data-accion="salir">' + icono('log-out') + 'Salir</button></div>';
@@ -1770,32 +1754,6 @@
         }
         cuerpo += '<p class="texto-2 chico">Datos cargados ' + esc(cuandoFue(est.cargadoEn)) + '.</p>';
         return { html: cabecera('Mi cuenta', { volver: { href: '#asistencia', texto: 'Asistencia' }, sinCuenta: true }) + '<main class="contenido">' + cuerpo + '</main>', tab: '' };
-    }
-
-    async function cambiarClave(form) {
-        const c = est.cuenta;
-        const nueva = form.nueva.value;
-        const repetir = form.repetir.value;
-        c.ok = '';
-        if (nueva.length < 8) c.error = 'La contraseña debe tener al menos 8 caracteres.';
-        else if (nueva !== repetir) c.error = 'Las dos contraseñas no son iguales.';
-        else c.error = '';
-        if (c.error) {
-            pintar();
-            return;
-        }
-        c.guardando = true;
-        pintar();
-        let respuesta;
-        try {
-            respuesta = await est.sb.auth.updateUser({ password: nueva });
-        } catch (error) {
-            respuesta = { error };
-        }
-        c.guardando = false;
-        if (respuesta.error) c.error = mensajeErrorClave(respuesta.error);
-        else c.ok = 'Listo. Desde ahora entra con tu contraseña nueva.';
-        pintar();
     }
 
     async function salir() {
@@ -1974,8 +1932,7 @@
             { header: 'Tipo de documento', key: 'tipo', width: 12 },
             { header: 'Documento', key: 'documento', width: 13 },
             { header: 'Nacimiento', key: 'nacimiento', width: 12 },
-            { header: 'Edad', key: 'edad', width: 7 },
-            { header: 'Celular del alumno', key: 'celular', width: 14 }
+            { header: 'Edad', key: 'edad', width: 7 }
         ];
         for (let i = 1; i <= maxApoderados; i++) {
             columnas.push(
@@ -1996,7 +1953,6 @@
             const fila = {
                 apellidos: a.apellidos, nombres: a.nombres, tipo: a.tipo_documento, documento: a.documento,
                 nacimiento: L.fechaCorta(a.fecha_nacimiento), edad: L.calcularEdad(a.fecha_nacimiento, hoyISO),
-                celular: a.celular || '',
                 horarios: gruposDelAlumno(a).map(g => L.DEPORTES[g.deporte] + ' ' + g.nombre + ' (' + L.textoDias(g.dias) + ' ' + L.rangoHoras(g) + ')').join('; '),
                 salud: a.salud || '', notas: a.notas || '', estado: a.activo ? 'Activo' : 'De baja'
             };
@@ -2237,7 +2193,6 @@
         const tipo = form.getAttribute('data-form');
         if (tipo === 'entrar') entrar(form);
         else if (tipo === 'conectar') conectar(form);
-        else if (tipo === 'clave') cambiarClave(form);
         else if (tipo === 'alumno') guardarAlumno();
         else if (tipo === 'grupo') guardarGrupo();
     });
@@ -2246,7 +2201,6 @@
         const { vista, partes } = rutaActual();
         if (est.pasar && !(vista === 'pasar' && est.pasar.clave === partes[0] + '|' + (L.esFecha(partes[1]) ? partes[1] : hoy()))) est.pasar = null;
         if (est.form && est.form.ruta !== location.hash) est.form = null;
-        est.cuenta = { error: '', ok: '', guardando: false };
         if (est.fase === 'listo') {
             pintar();
             window.scrollTo(0, 0);

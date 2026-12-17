@@ -63,7 +63,7 @@ create table if not exists public.academia_alumnos (
     nombres text not null,
     apellidos text not null,
     fecha_nacimiento date not null,
-    celular text,
+    -- Sin celular propio: casi todos son menores. El contacto va en academia_apoderados.
     salud text,
     notas text,
     activo boolean not null default true,
@@ -328,14 +328,13 @@ begin
     end if;
 
     if v_id is null then
-        insert into public.academia_alumnos (tipo_documento, documento, nombres, apellidos, fecha_nacimiento, celular, salud, notas)
+        insert into public.academia_alumnos (tipo_documento, documento, nombres, apellidos, fecha_nacimiento, salud, notas)
         values (
             p_alumno ->> 'tipo_documento',
             upper(trim(p_alumno ->> 'documento')),
             trim(p_alumno ->> 'nombres'),
             trim(p_alumno ->> 'apellidos'),
             (p_alumno ->> 'fecha_nacimiento')::date,
-            nullif(trim(coalesce(p_alumno ->> 'celular', '')), ''),
             nullif(trim(coalesce(p_alumno ->> 'salud', '')), ''),
             nullif(trim(coalesce(p_alumno ->> 'notas', '')), '')
         )
@@ -347,7 +346,6 @@ begin
             nombres = trim(p_alumno ->> 'nombres'),
             apellidos = trim(p_alumno ->> 'apellidos'),
             fecha_nacimiento = (p_alumno ->> 'fecha_nacimiento')::date,
-            celular = nullif(trim(coalesce(p_alumno ->> 'celular', '')), ''),
             salud = nullif(trim(coalesce(p_alumno ->> 'salud', '')), ''),
             notas = nullif(trim(coalesce(p_alumno ->> 'notas', '')), '')
         where id = v_id;

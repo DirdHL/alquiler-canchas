@@ -179,11 +179,11 @@ test('nombres, búsqueda y orden', () => {
 
 test('a quién avisar y qué mensaje mandar', () => {
     const alumno = {
-        nombres: 'Mateo', apellidos: 'Díaz', celular: '',
+        nombres: 'Mateo', apellidos: 'Díaz',
         apoderados: [{ nombre: 'Carla Díaz', parentesco: 'Mamá', celular: '123' }, { nombre: 'Jorge Díaz', parentesco: 'Papá', celular: '912345678' }]
     };
     const contacto = L.contactoDe(alumno);
-    assert.deepEqual(contacto, { nombre: 'Jorge', etiqueta: 'Jorge (papá)', celular: '912345678', esApoderado: true });
+    assert.deepEqual(contacto, { nombre: 'Jorge', etiqueta: 'Jorge (papá)', celular: '912345678' });
     assert.equal(L.mensajeFalta({ alumno, contacto, grupo: GRUPO, fecha: '2026-12-16', hoy: '2026-12-16' }),
         'Hola Jorge, le saludamos de la academia. Hoy Mateo no vino a su clase de natación de las 4:00 pm. ¿Todo bien?');
     assert.equal(L.mensajeFalta({ alumno, contacto, grupo: GRUPO, fecha: '2026-12-14', hoy: '2026-12-16' }),
@@ -191,18 +191,20 @@ test('a quién avisar y qué mensaje mandar', () => {
     assert.equal(L.mensajeFaltasDelMes({ alumno, contacto, grupo: GRUPO, fechas: ['2026-12-09', '2026-12-11', '2026-12-14'] }),
         'Hola Jorge, le saludamos de la academia. Mateo faltó 3 veces este mes a su clase de natación (el 9, 11 y 14 de diciembre). ¿Todo bien? Cualquier cosa nos avisa.');
 
-    const adulto = { nombres: 'Rosa', apellidos: 'Vega', celular: '987654321', apoderados: [] };
-    const propio = L.contactoDe(adulto);
-    assert.equal(propio.esApoderado, false);
-    assert.match(L.mensajeFalta({ alumno: adulto, contacto: propio, grupo: GRUPO, fecha: '2026-12-16', hoy: '2026-12-16' }), /^Hola Rosa, .* Hoy no vino a su clase/);
-    assert.equal(L.contactoDe({ nombres: 'X', celular: '', apoderados: [] }), null);
+    // Los alumnos no tienen celular propio: sin apoderado no hay a quién avisar,
+    // aunque quede un celular viejo guardado en el alumno.
+    assert.equal(L.contactoDe({ nombres: 'Rosa', apellidos: 'Vega', celular: '987654321', apoderados: [] }), null);
+    const adulto = { nombres: 'Rosa', apellidos: 'Vega', apoderados: [{ nombre: 'Luis Vega', parentesco: 'Otro', celular: '987654321' }] };
+    const contactoAdulto = L.contactoDe(adulto);
+    assert.equal(contactoAdulto.etiqueta, 'Luis (otro)');
+    assert.match(L.mensajeFalta({ alumno: adulto, contacto: contactoAdulto, grupo: GRUPO, fecha: '2026-12-16', hoy: '2026-12-16' }), /^Hola Luis, .* Hoy Rosa no vino a su clase/);
 });
 
 test('validar alumno antes de guardar', () => {
     const hoy = '2026-12-16';
     const nino = {
         nombres: 'Mateo', apellidos: 'Díaz', tipo_documento: 'DNI', documento: '71234567',
-        fecha_nacimiento: '2017-03-10', celular: '', apoderados: [], grupos: ['g1']
+        fecha_nacimiento: '2017-03-10', apoderados: [], grupos: ['g1']
     };
     assert.deepEqual(L.validarAlumno(nino, { hoy }), ['Es menor de edad: registra al menos un apoderado.']);
 
@@ -217,9 +219,11 @@ test('validar alumno antes de guardar', () => {
         'El DNI del apoderado debe tener 8 números.'
     ]);
 
+    // Mayor de edad: no hace falta apoderado ni celular, pero si pone un contacto, tiene que estar completo.
     const adulto = { ...nino, fecha_nacimiento: '1990-01-01' };
-    assert.deepEqual(L.validarAlumno(adulto, { hoy }), ['Escribe un celular: del alumno o de un apoderado.']);
-    assert.deepEqual(L.validarAlumno({ ...adulto, celular: '987654321' }, { hoy }), []);
+    assert.deepEqual(L.validarAlumno(adulto, { hoy }), []);
+    assert.deepEqual(L.validarAlumno({ ...adulto, apoderados: [{ nombre: 'Luis Vega', celular: '' }] }, { hoy }),
+        ['El celular del apoderado debe tener 9 números y empezar con 9.']);
 
     const vacio = L.validarAlumno({ tipo_documento: 'DNI', apoderados: [{ nombre: '', documento: '', celular: '' }] }, { hoy });
     assert.ok(vacio.includes('Escribe los nombres.'));
