@@ -86,7 +86,6 @@
     function render(selectedValue) {
         const target = selectedValue !== undefined ? selectedValue : getValue();
         select.innerHTML = '';
-
         allMedios().forEach(m => {
             const opt = document.createElement('option');
             opt.value = m;

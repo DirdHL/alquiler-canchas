@@ -1,6 +1,3 @@
-// =======================================================
-// Carritos e inflables - Sistema de Reservas
-// =======================================================
 
 let dbMode = 'local';
 let supabaseClient = null;
@@ -9,7 +6,6 @@ let calendar = null;
 let bookings = [];
 let activeOperator = 'Invitado';
 
-// Utility to format Date object to YYYY-MM-DD local date string
 function getLocalDateString(date = new Date()) {
     const d = date instanceof Date ? date : new Date(date);
     const year = d.getFullYear();
@@ -1487,28 +1483,26 @@ async function openHistoryModal() {
     for (const [dayLabel, groupEntries] of Object.entries(groups)) {
         html += `<div class="activity-day-group" style="font-weight: 700; margin-top: 16px; margin-bottom: 8px; color: var(--primary); font-size: 12px; text-transform: uppercase;">${dayLabel}</div>`;
         html += groupEntries.map(entry => {
-            let badgeColor = '#10b981'; // green for crear
+            let badgeColor = '#10b981';
             let badgeBg = 'rgba(16, 185, 129, 0.1)';
             let actionTextLabel = 'Crear';
 
             const detailsText = entry.details || '';
             if (entry.action === 'editar' || detailsText.toLowerCase().includes('edit') || detailsText.toLowerCase().includes('actualiz')) {
-                badgeColor = '#f59e0b'; // orange for editar
+                badgeColor = '#f59e0b'; 
                 badgeBg = 'rgba(245, 158, 11, 0.1)';
                 actionTextLabel = 'Editar';
             } else if (entry.action === 'eliminar' || detailsText.toLowerCase().includes('elimin') || detailsText.toLowerCase().includes('borrar')) {
-                badgeColor = '#ef4444'; // red for eliminar
+                badgeColor = '#ef4444'; 
                 badgeBg = 'rgba(239, 68, 68, 0.1)';
                 actionTextLabel = 'Eliminar';
             }
 
-            // Clean details (removing system prefix if present)
             let cleanDetails = detailsText;
             if (cleanDetails.startsWith('[Carritos] ')) {
                 cleanDetails = cleanDetails.substring('[Carritos] '.length);
             }
 
-            // Format timestamp relative
             const timeAgo = formatLogTimestamp(entry.created_at);
 
             return `
@@ -1566,9 +1560,6 @@ function escapeHTML(str) {
     );
 }
 
-// ----------------------------------------------------
-// Statistics Dashboard Engine - Carritos e inflables
-// ----------------------------------------------------
 function openStatsAuthModal() {
     const isUnlocked = localStorage.getItem('canchapro_stats_unlocked') === 'true';
     if (isUnlocked) {
@@ -1615,7 +1606,7 @@ function loadStatsDashboard() {
     const thisMonth = today.getMonth();
     const thisYear = today.getFullYear();
 
-    // 1. Gather bookings this month
+
     const monthBookings = bookings.filter(b => {
         if (b.estado_reserva === 'Bloqueado') return false;
         if (!b.fecha_reserva) return false;
@@ -1623,7 +1614,7 @@ function loadStatsDashboard() {
         return (start.getMonth() === thisMonth && start.getFullYear() === thisYear);
     });
 
-    // 2. Calculations
+
     let totalRevenue = 0;
     let depositoTotal = 0;
     let otrosTotal = 0;
@@ -2006,7 +1997,6 @@ async function exportAllDataToExcel() {
         sr++;
     });
 
-    // â”€â”€â”€ DATA WORKSHEETS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     const columnsDef = [
         { header: 'Categoría', key: 'categoria', width: 18 },
         { header: 'Artículo', key: 'item', width: 22 },

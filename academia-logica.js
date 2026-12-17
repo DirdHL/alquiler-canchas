@@ -1,8 +1,3 @@
-/*
- * Academia (natación, vóley y fútbol): reglas y cálculos, sin pantalla ni base de datos.
- * Lo usa academia.js en el navegador y tests/academia-logica.test.cjs en las pruebas.
- * Las fechas van como texto 'AAAA-MM-DD' en hora local, para no correrse de día.
- */
 (function (raiz) {
     'use strict';
 
@@ -10,7 +5,6 @@
     const DIAS_CORTOS = ['', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
     const DIAS_MINI = ['', 'Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
     const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-    // En este orden salen en los selectores, las listas y el Excel.
     const DEPORTES = { natacion: 'Natación', voley: 'Vóley', futbol: 'Fútbol' };
     const ORDEN_DEPORTES = Object.keys(DEPORTES);
     const PARENTESCOS = ['Mamá', 'Papá', 'Abuelo/a', 'Tío/a', 'Hermano/a', 'Otro'];
@@ -45,7 +39,6 @@
         return fecha.getFullYear() === y && fecha.getMonth() === m - 1 && fecha.getDate() === d;
     }
 
-    // 1 = lunes ... 7 = domingo
     function diaSemana(iso) {
         const { y, m, d } = partes(iso);
         const dia = new Date(y, m - 1, d).getDay();
@@ -118,7 +111,6 @@
         return String(valor ?? '').trim().toUpperCase().replace(/\s+/g, '');
     }
 
-    // Celular peruano: 9 números que empiezan con 9 (acepta espacios o el +51 delante).
     function limpiarCelular(valor) {
         const numero = soloDigitos(valor);
         return numero.length === 11 && numero.startsWith('51') ? numero.slice(2) : numero;
@@ -190,7 +182,6 @@
             || String(a.nombre).localeCompare(String(b.nombre), 'es'));
     }
 
-    // Fechas del mes en que el grupo tiene clase según sus días, hasta 'hasta' inclusive (null = todo el mes).
     function fechasDeClase(dias, mes, hasta) {
         const fechas = [];
         const ultimo = partes(ultimoDiaDelMes(mes)).d;
@@ -202,13 +193,6 @@
         return fechas;
     }
 
-    /*
-     * Lista del mes de un grupo, como el registro de un colegio.
-     * clases: las del grupo en ese mes [{ id, fecha, estado: 'dictada'|'suspendida', motivo }]
-     * asistencias: [{ clase_id, alumno_id, estado: 'vino'|'falto' }]
-     * Cada celda queda 'vino', 'falto', 'suspendida' (no hubo clase), 'pendiente' (nadie pasó lista)
-     * o 'sin_marca' (se pasó lista pero el alumno no estaba en ella).
-     */
     function armarListaMes({ grupo, mes, hoy, alumnos, clases, asistencias }) {
         const hasta = mes < hoy.slice(0, 7) ? null : hoy;
         const programadas = fechasDeClase(grupo.dias, mes, hasta);
@@ -261,7 +245,6 @@
         };
     }
 
-    // Cómo viene faltando un alumno en las clases anteriores a 'fecha' (para verlo al pasar lista).
     function historialPrevio(lista, alumnoId, fecha) {
         const fila = lista.filas.find(f => f.alumno.id === alumnoId);
         let faltas = 0;
@@ -286,14 +269,12 @@
         return { texto: 'Sin faltas este mes', tono: 'gris' };
     }
 
-    // Lo mismo, contando que hoy también faltó.
     function notaConFaltaDeHoy({ faltas, racha }) {
         if (racha + 1 >= 2) return { texto: 'Lleva ' + (racha + 1) + ' faltas seguidas', tono: 'rojo' };
         if (faltas + 1 >= 2) return { texto: (faltas + 1) + ' faltas este mes', tono: 'ambar' };
         return { texto: 'Primera falta del mes', tono: 'gris' };
     }
 
-    // Estado de un grupo en un día, para la pantalla de asistencia.
     function estadoDelDia({ grupo, clase, fecha, hoy, ahora }) {
         if (clase && clase.estado === 'suspendida') {
             return { tipo: 'suspendida', texto: 'No hubo clase' + (clase.motivo ? ': ' + clase.motivo : '') };
@@ -305,8 +286,6 @@
         return { tipo: 'mas_tarde', texto: 'Empieza a las ' + horaCorta(grupo.hora_inicio) };
     }
 
-    // A quién escribir por un alumno: su primer apoderado con celular. Los alumnos no tienen
-    // celular propio (casi todos son menores), así que si no hay apoderado no hay a quién avisar.
     function contactoDe(alumno) {
         const apoderado = (alumno.apoderados || []).find(a => celularValido(a.celular));
         if (!apoderado) return null;
@@ -323,7 +302,6 @@
         return 'https://wa.me/51' + numero + '?text=' + encodeURIComponent(texto);
     }
 
-    // Aviso de una falta. Si la lista es de otro día, dice "El lunes 14 de diciembre" en vez de "Hoy".
     function mensajeFalta({ alumno, contacto, grupo, fecha, hoy }) {
         const deporte = (DEPORTES[grupo.deporte] || '').toLowerCase();
         const hora = horaCorta(grupo.hora_inicio);
@@ -364,7 +342,7 @@
         return errores;
     }
 
-    function validarGrupo(datos) {
+    function validarGrupo(datos) { 
         const errores = [];
         if (!String(datos.nombre ?? '').trim()) errores.push('Escribe el nombre del grupo.');
         if (!DEPORTES[datos.deporte]) errores.push('Elige el deporte.');

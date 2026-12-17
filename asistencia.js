@@ -1,17 +1,10 @@
-// ==========================================================================
-// Nuevo Horizonte - Control de Asistencias (JavaScript Modern Engine)
-// Reconstrucción desde cero: Lógica de Horarios, Tardanzas, Extras y Sincronización
-// ==========================================================================
-
-let dbMode = 'local'; // 'supabase' o 'local'
+let dbMode = 'local'; 
 let supabaseClient = null;
 let realtimeChannel = null;
-
-// Application State
-let activeWorkers = []; // [{ name: 'Rogger', emoji: '🚬🗿', is_active: true }]
-let workerSchedules = {}; // { 'Rogger': { lunes: { active: true, in: '08:00', out: '16:30', lunch: true, netMinutes: 450 }, ... , weeklyTarget: 45 } }
-let attendanceRecords = []; // All attendance records loaded
-let selectedWorker = null; // Currently selected worker object
+let activeWorkers = []; 
+let workerSchedules = {}; 
+let attendanceRecords = []; 
+let selectedWorker = null; 
 let isPunchInProgress = false;
 let autoCheckoutPromise = null;
 let lastAttendanceMinute = '';
@@ -38,14 +31,12 @@ function requireAdmin(callback) {
     }
 }
 
-// DOM Element References
 const liveClockEl = document.getElementById('liveClock');
 const liveDateEl = document.getElementById('liveDate');
 const statusDotEl = document.getElementById('statusDot');
 const statusTextEl = document.getElementById('statusText');
 const statusDescEl = document.getElementById('statusDesc');
 
-// Database credentials (header button + modal)
 const btnOpenDbSettings = document.getElementById('btnOpenDbSettings');
 const dbStatusDot = document.getElementById('dbStatusDot');
 const dbStatusLabel = document.getElementById('dbStatusLabel');
@@ -74,7 +65,6 @@ const lunchCheckbox = document.getElementById('lunchCheckbox');
 const btnToggleAttendance = document.getElementById('btnToggleAttendance');
 const btnPunchText = document.getElementById('btnPunchText');
 
-// Right Collapsible Stats Panel
 const attendanceLayout = document.getElementById('attendanceLayout');
 const btnToggleStatsPanel = document.getElementById('btnToggleStatsPanel');
 const iconToggleStats = document.getElementById('iconToggleStats');
@@ -93,7 +83,6 @@ const metricOwedHours = document.getElementById('metricOwedHours');
 const metricExtraHours = document.getElementById('metricExtraHours');
 const metricJustifiedHours = document.getElementById('metricJustifiedHours');
 
-// Dedicated Absences Card Elements
 const workerAbsencesCard = document.getElementById('workerAbsencesCard');
 const absencesCardTitle = document.getElementById('absencesCardTitle');
 const badgeAbsencesCount = document.getElementById('badgeAbsencesCount');
@@ -103,7 +92,6 @@ const btnEditWorkerSchedule = document.getElementById('btnEditWorkerSchedule');
 const btnReduceDebt = document.getElementById('btnReduceDebt');
 const btnDeleteWorker = document.getElementById('btnDeleteWorker');
 
-// History Table & Filters
 const filterEmployee = document.getElementById('filterEmployee');
 const filterMonth = document.getElementById('filterMonth');
 const filterWeek = document.getElementById('filterWeek');
@@ -111,7 +99,6 @@ const filterType = document.getElementById('filterType');
 const attendanceTableBody = document.getElementById('attendanceTableBody');
 const btnExportExcel = document.getElementById('btnExportExcel');
 
-// Wizard Elements
 const btnOpenAddWorkerModal = document.getElementById('btnOpenAddWorkerModal');
 const modalAddWorkerWizard = document.getElementById('modalAddWorkerWizard');
 const btnCloseAddWorkerWizard = document.getElementById('btnCloseAddWorkerWizard');
@@ -135,7 +122,6 @@ const scheduleDaysContainer = document.getElementById('scheduleDaysContainer');
 const wizardTotalWeeklyHours = document.getElementById('wizardTotalWeeklyHours');
 const wizardSuccessMsg = document.getElementById('wizardSuccessMsg');
 
-// Admin / Holiday Modal Elements
 const btnAdminActions = document.getElementById('btnAdminActions');
 const modalAdminRegister = document.getElementById('modalAdminRegister');
 const btnCloseAdminRegister = document.getElementById('btnCloseAdminRegister');
@@ -150,7 +136,6 @@ const adminRegisterNotes = document.getElementById('adminRegisterNotes');
 const adminRegisterHoursGroup = document.getElementById('adminRegisterHoursGroup');
 const adminFeriadoHelp = document.getElementById('adminFeriadoHelp');
 
-// Manual Regularization Modal Elements
 const modalManualPunch = document.getElementById('modalManualPunch');
 const btnCloseManualPunch = document.getElementById('btnCloseManualPunch');
 const formManualPunch = document.getElementById('formManualPunch');
@@ -161,7 +146,6 @@ const manualPunchOut = document.getElementById('manualPunchOut');
 const manualPunchLunch = document.getElementById('manualPunchLunch');
 const manualPunchNotes = document.getElementById('manualPunchNotes');
 
-// Confirm Delete Modal Elements
 const modalConfirmAction = document.getElementById('modalConfirmAction');
 const btnCancelConfirm = document.getElementById('btnCancelConfirm');
 const btnExecuteConfirm = document.getElementById('btnExecuteConfirm');
@@ -169,15 +153,10 @@ const confirmModalTitle = document.getElementById('confirmModalTitle');
 const confirmModalText = document.getElementById('confirmModalText');
 let confirmActionCallback = null;
 
-// Sidebar Mobile Elements
 const sidebar = document.getElementById('sidebar');
 const sidebarBackdrop = document.getElementById('sidebarBackdrop');
 const btnToggleSidebar = document.getElementById('btnToggleSidebar');
 const btnCloseSidebar = document.getElementById('btnCloseSidebar');
-
-// ==========================================================================
-// 1. TIME UTILITIES & LIVE CLOCK
-// ==========================================================================
 
 const DAYS_ES = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
 const DAYS_CAP = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -1597,7 +1576,7 @@ function evaluateCheckInTiming() {
             </span>
         `;
     } else if (diffMinutes < 0) {
-        // LATE arrival
+       
         earlyCheckinCard.style.display = 'none';
         const lateMins = Math.abs(diffMinutes);
         employeeStatusBox.innerHTML = `
@@ -1606,7 +1585,7 @@ function evaluateCheckInTiming() {
             </span>
         `;
     } else {
-        // Right on time
+       
         earlyCheckinCard.style.display = 'none';
         employeeStatusBox.innerHTML = `
             <span class="status-title" style="color: #059669; font-weight: 700;">
@@ -1615,10 +1594,6 @@ function evaluateCheckInTiming() {
         `;
     }
 }
-
-// ==========================================================================
-// 4. PUNCH ATTENDANCE ENGINE (Check-In & Check-Out)
-// ==========================================================================
 
 async function handleAttendancePunch() {
     if (!selectedWorker || isPunchInProgress) return;
@@ -1683,9 +1658,7 @@ async function handleAttendancePunch() {
         );
 
         if (activeShift) {
-            // ==============================================================
-            // CHECK-OUT OPERATION
-            // ==============================================================
+
             const tookLunch = getRecordLunchChoice(activeShift);
             const shiftSchedule = getRecordDaySchedule(activeShift);
             const accounting = calculateShiftAccounting(activeShift, currentTimeStr, shiftSchedule);
@@ -1730,9 +1703,7 @@ async function handleAttendancePunch() {
             }
 
         } else {
-            // ==============================================================
-            // CHECK-IN OPERATION
-            // ==============================================================
+   
             const isExtraEntry = !todaySchedule?.active || currentMinutes >= timeStringToMinutes(todaySchedule.out);
             const tookLunch = !isExtraEntry && Boolean(lunchCheckbox?.checked);
             let officialInTime = currentTimeStr;
@@ -1933,13 +1904,10 @@ function getDetectedAbsences(forMonth = null, workerName = null, sourceRecords =
 
     const daysInMonth = new Date(targetYear, targetMonthIdx + 1, 0).getDate();
 
-    // If target month is current month, only evaluate strictly past days (< today).
-    // Today's shift allows checking in during the day until the day passes.
     let endDay = daysInMonth;
     if (targetYear === currentYear && targetMonthIdx === currentMonth) {
         endDay = Math.max(0, now.getDate() - 1);
     } else if (new Date(targetYear, targetMonthIdx, 1) > now) {
-        // Future month: no past absences
         return [];
     }
 
@@ -1959,7 +1927,7 @@ function getDetectedAbsences(forMonth = null, workerName = null, sourceRecords =
             if (cYear === targetYear && (cMonth - 1) === targetMonthIdx) {
                 startDay = Math.max(1, cDay);
             } else if (new Date(workerCreatedAt + 'T00:00:00') > new Date(targetYear, targetMonthIdx, daysInMonth)) {
-                // Worker joined after this month
+        
                 return;
             }
         }
@@ -1971,9 +1939,9 @@ function getDetectedAbsences(forMonth = null, workerName = null, sourceRecords =
             const dayKey = DAYS_ES[dateObj.getDay()];
             const daySched = getScheduleForDate(worker.name, dateStr)?.[dayKey];
 
-            // If scheduled to work on this day
+         
             if (daySched && daySched.active) {
-                // A permission credits the debt but does not remove the historical absence.
+
                 const hasRecord = sourceRecords.some(record => {
                     if (record.employee_name !== worker.name || record.date !== dateStr || record.type === 'Ajuste' || record.type === 'Permiso' || isCorrectedAbsence(record)) return false;
                     if (record.type !== 'Trabajo' || !record.check_in) return true;
@@ -3762,10 +3730,6 @@ function setupExcelExport() {
         });
     });
 }
-
-// ==========================================================================
-// 10. COLLAPSIBLE PANEL & MOBILE DRAWER
-// ==========================================================================
 
 function setupCollapsiblePanel() {
     if (!btnToggleStatsPanel) return;

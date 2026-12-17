@@ -1,9 +1,3 @@
-// ----------------------------------------------------
-// Documento del cliente: DNI o RUC (uno de los dos).
-// Formulario: un <select id="bookingDocType"> (DNI / RUC) y el <input id="bookingDni"> con el número.
-// Se guarda en una sola columna: el DNI tal cual (como siempre) y el RUC con el prefijo "RUC ",
-// p. ej. "RUC 20123456789". Así no hace falta cambiar la base de datos.
-// ----------------------------------------------------
 const CLIENT_DOC_RUC_LENGTH = 11;
 
 function parseClientDocument(value) {
@@ -18,7 +12,6 @@ function formatClientDocument(tipo, numero) {
     return tipo === 'RUC' ? `RUC ${clean}` : clean;
 }
 
-// Ajusta el campo del número al tipo elegido (largo máximo y ejemplo)
 function updateClientDocInput() {
     const typeSelect = document.getElementById('bookingDocType');
     const input = document.getElementById('bookingDni');
@@ -29,7 +22,6 @@ function updateClientDocInput() {
     input.placeholder = isRuc ? 'Ej. 20123456789' : 'Ej. 12345678';
 }
 
-// Carga en el formulario un valor guardado ("12345678" o "RUC 20123456789")
 function setClientDocumentInputs(value) {
     const doc = parseClientDocument(value);
     const typeSelect = document.getElementById('bookingDocType');
@@ -46,7 +38,6 @@ function getClientDocumentInputs() {
     return { tipo, numero, valor: formatClientDocument(tipo, numero) };
 }
 
-// Devuelve el mensaje de error o '' si el documento es válido
 function getClientDocumentError(doc, { required = false } = {}) {
     if (!doc.numero) return required ? `El ${doc.tipo} es obligatorio (pon el DNI o el RUC del cliente).` : '';
     if (doc.tipo === 'RUC' && !new RegExp(`^\\d{${CLIENT_DOC_RUC_LENGTH}}$`).test(doc.numero)) {

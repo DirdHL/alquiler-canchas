@@ -98,13 +98,17 @@ Necesitas dos datos: la **clave anon** y la **URL del proyecto**. Están en luga
 La URL **NO está** en la página de API Keys. Hay dos formas de obtenerla:
 
 **Opción A (más fácil):** Mira la barra de direcciones de tu navegador mientras estás en Supabase. Verás algo como:
+
 ```
 supabase.com/dashboard/project/XXXXXXXXXXXXXXXX/settings/...
 ```
+
 Ese código entre `project/` y `/settings` es el ID de tu proyecto. Tu URL es:
+
 ```
 https://XXXXXXXXXXXXXXXX.supabase.co
 ```
+
 (Reemplaza `XXXXXXXXXXXXXXXX` con el código que ves en tu barra de direcciones)
 
 **Opción B:** En el menú lateral, ve a **Settings → API** (no "API Keys", sino solo "API"). Ahí verás la **Project URL** directamente.
@@ -122,7 +126,7 @@ https://XXXXXXXXXXXXXXXX.supabase.co
 5. Haz clic en **"Guardar Credenciales"**.
 
 ¡Listo! El indicador de la esquina superior izquierda cambiará a un círculo verde con el texto **"Conectado a la Nube (Supabase)"**.
- 
+
 ---
 
 ## Paso 5: ¿Cómo lo manejan tus compañeras?
@@ -143,41 +147,38 @@ Para activar el nuevo sistema de reservas de **Bungalows**, debes crear la tabla
 4. Copia y pega el siguiente código SQL:
 
 ```sql
--- 1. Crear tabla para registrar las reservas de los bungalows
 CREATE TABLE IF NOT EXISTS reservas_bungalows (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  bungalow_numero INT NOT NULL,            -- 1 al 6
+  bungalow_numero INT NOT NULL,
   nombre_cliente TEXT NOT NULL,
   dni_cliente TEXT,
   telefono_cliente TEXT,
-  fecha_ingreso DATE NOT NULL,             -- Check-in
-  fecha_salida DATE NOT NULL,              -- Check-out
-  horario TEXT NOT NULL,                   -- 'Full Day' o 'Día y Noche'
+  fecha_ingreso DATE NOT NULL,
+  fecha_salida DATE NOT NULL,
+  horario TEXT NOT NULL,
   adultos INT DEFAULT 4,
-  ninos_gratis INT DEFAULT 0,              -- Menores de 7 años
-  ninos_pagantes INT DEFAULT 0,            -- Otros menores
-  precio_base DECIMAL(10,2) NOT NULL,      -- S/. 160 o S/. 180 (según día de la semana)
-  adicional_personas DECIMAL(10,2) DEFAULT 0.00, -- Cargo por la 5ta persona
+  ninos_gratis INT DEFAULT 0,
+  ninos_pagantes INT DEFAULT 0,
+  precio_base DECIMAL(10,2) NOT NULL,
+  adicional_personas DECIMAL(10,2) DEFAULT 0.00,
   horas_extras INT DEFAULT 0,
-  adicional_horas DECIMAL(10,2) DEFAULT 0.00,    -- Cargo por horas adicionales
-  alquiler_cuatrimoto INT DEFAULT 0,       -- Cantidad de cuatrimotos alquiladas (0, 1 o 2)
-  cuatrimoto_monto DECIMAL(10,2) DEFAULT 0.00,   -- Cargo por cuatrimoto
-  monto_total DECIMAL(10,2) NOT NULL,      -- Calculado automáticamente, pero editable
+  adicional_horas DECIMAL(10,2) DEFAULT 0.00,
+  alquiler_cuatrimoto INT DEFAULT 0,
+  cuatrimoto_monto DECIMAL(10,2) DEFAULT 0.00,
+  monto_total DECIMAL(10,2) NOT NULL,
   monto_adelanto DECIMAL(10,2) DEFAULT 0.00,
-  tipo_pago TEXT DEFAULT 'Efectivo',       -- Yape, Efectivo, Dividido
-  monto_efectivo DECIMAL(10,2) DEFAULT 0.00, -- Para pagos divididos
-  monto_yape DECIMAL(10,2) DEFAULT 0.00,     -- Para pagos divididos
-  medio_contacto TEXT DEFAULT 'WhatsApp',  -- Facebook, TikTok, WhatsApp, etc.
-  estado_reserva TEXT DEFAULT 'Confirmado', -- Confirmado, Cancelado, Completado, Bloqueado
+  tipo_pago TEXT DEFAULT 'Efectivo',
+  monto_efectivo DECIMAL(10,2) DEFAULT 0.00,
+  monto_yape DECIMAL(10,2) DEFAULT 0.00,
+  medio_contacto TEXT DEFAULT 'WhatsApp',
+  estado_reserva TEXT DEFAULT 'Confirmado',
   notas TEXT,
   asesor_registro TEXT,
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
--- Habilitar RLS (Row Level Security) obligatorio en Supabase
 ALTER TABLE reservas_bungalows ENABLE ROW LEVEL SECURITY;
 
--- Crear regla de acceso público
 CREATE POLICY "Acceso publico reservas_bungalows" ON reservas_bungalows FOR ALL USING (true) WITH CHECK (true);
 
 -- Habilitar tiempo real
@@ -407,4 +408,3 @@ ALTER PUBLICATION supabase_realtime ADD TABLE horarios_personal;
 ```
 
 4. Haz clic en **"Run"**. Deberías ver el mensaje **"Success. No rows returned"**. ¡Tu sistema de horarios dinámicos ya está activado en la nube!
-

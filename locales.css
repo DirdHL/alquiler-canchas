@@ -491,7 +491,7 @@ body {
         display: none !important;
     }
 
-    /* Adjust layout for toolbar chunks to prevent overflow */
+    
     .fc-header-toolbar {
         flex-direction: column !important;
         gap: 8px !important;

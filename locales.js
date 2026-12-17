@@ -1,6 +1,4 @@
-// =======================================================
-// Locales - Sistema de Reservas
-// =======================================================
+
 
 let dbMode = 'local';
 let supabaseClient = null;
@@ -9,7 +7,6 @@ let calendar = null;
 let bookings = [];
 let activeOperator = 'Invitado';
 
-// Utility to format Date object to YYYY-MM-DD local date string
 function getLocalDateString(date = new Date()) {
     const d = date instanceof Date ? date : new Date(date);
     const year = d.getFullYear();
@@ -634,7 +631,7 @@ function renderCalendarEvents() {
     const events = [];
     bookings.forEach(b => {
         let filterId = '';
-        let color = '#3b82f6'; // default blue
+        let color = '#3b82f6'; 
         let titlePrefix = '';
 
         if (b.sede === 'Los Pinos' && b.espacio === 'Grande') {
@@ -698,9 +695,6 @@ function renderCalendarEvents() {
     document.getElementById('statTodayOccupied').textContent = `${todayEvents.length} Locales`;
 }
 
-// ==========================================
-// SUPABASE / DB LOGIC
-// ==========================================
 async function initDatabase() {
     const savedUrl = localStorage.getItem('canchapro_supabase_url');
     const savedKey = localStorage.getItem('canchapro_supabase_key');
@@ -949,9 +943,6 @@ function escapeHTML(str) {
     );
 }
 
-// ==========================================
-// WhatsApp Copia y pega
-// ==========================================
 function formatDateWsp(dateStr) {
     if (!dateStr) return '';
     const [y, m, d] = dateStr.split('-');
