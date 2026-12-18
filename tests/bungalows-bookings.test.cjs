@@ -190,6 +190,53 @@ test('los emojis del comentario sobreviven a la edición y los servicios se leen
     assert.equal(oldFormat.comment, '');
 });
 
+test('la promo marcada (Pareja o Cumpleañera) sale en el mensaje de WhatsApp y se guarda con la reserva', async () => {
+    const h = withLocalRows([]);
+    fillNewBooking(h, { bungalows: [2], date: '2026-12-18' });
+    h.change('bookingPersonas', '2');
+    h.change('bookingTotal', '180');
+    h.change('bookingAdelanto', '90');
+    // Lo que va entre la línea del bungalow y el monto adelantado
+    const promoBlock = () => h.clipboard.text.split('*Bungalow:* N° 2\n')[1].split('*Monto Adelantado:* S/. 90.00\n')[0];
+
+    h.api.copyReservationDetails();
+    assert.equal(promoBlock(), '\n', 'sin promo el mensaje queda como siempre');
+
+    h.el('btnPromoPareja').click();
+    h.api.copyReservationDetails();
+    assert.equal(promoBlock(), '\n*PROMO PAREJA*: 1 BOTELLA DE VINO + 50% EN 1 CUATRIMOTO\n\n');
+
+    h.el('btnPromoCumpleanera').click();
+    assert.equal(h.el('btnPromoPareja').classList.contains('active'), false, 'solo una promo a la vez');
+    h.api.copyReservationDetails();
+    assert.equal(promoBlock(), '\n*PROMO CUMPLEAÑERA*: 1 BOTELLA DE VINO\n\n');
+
+    h.el('bookingComment').value = 'Cumple de Ana 🎂';
+    await h.submit();
+    const saved = savedRows(h)[0];
+    assert.equal(saved.notas, '🎉 PROMO CUMPLEAÑERA - Cumple de Ana 🎂');
+    assert.equal(h.api.getServiceIcons(saved.notas), '🎉', 'el calendario muestra la promo y no confunde el 🎂 del comentario');
+
+    // Una reserva nueva empieza sin promo; al editar esta, la promo sigue marcada
+    h.api.openBookingModal('2026-12-20');
+    assert.equal(h.el('btnPromoCumpleanera').classList.contains('active'), false);
+    h.api.openBookingEditModal(h.api.bookings[0]);
+    assert.equal(h.el('btnPromoCumpleanera').classList.contains('active'), true);
+    assert.equal(h.el('bookingComment').value, 'Cumple de Ana 🎂');
+
+    // Tocarla otra vez la desmarca
+    h.el('btnPromoCumpleanera').click();
+    await h.submit();
+    assert.equal(savedRows(h)[0].notas, 'Cumple de Ana 🎂');
+
+    const combo = h.api.parseServiceNotes('🍷 (x1) 🏍️ 💑 PROMO PAREJA - Aniversario 💕');
+    assert.equal(combo.vino, 1);
+    assert.equal(combo.cuatrimoto, true);
+    assert.equal(combo.promo, 'pareja');
+    assert.equal(combo.comment, 'Aniversario 💕');
+    assert.equal(h.api.parseServiceNotes('💑 PROMO PAREJA pidió decoración').promo, '', 'si no va al inicio de las notas es solo comentario');
+});
+
 test('valida el orden de las fechas y las reglas del turno 9am a 12pm', async () => {
     const h = bungalowsHarness();
     assert.match(h.api.getBookingDateError('2026-11-10', '2026-11-09', 'Día y Noche'), /posterior/);

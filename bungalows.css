@@ -1482,6 +1482,48 @@ body {
     background: #f4efdf;
 }
 
+/* Promociones de la reserva (Pareja / Cumpleañera): lado a lado, o una debajo de otra si no entran */
+.promo-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.btn-promo {
+    flex: 1 1 0;
+    min-width: max-content;
+    min-height: 40px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    white-space: nowrap;
+    color: var(--primary);
+    background: #ffffff;
+    border: 1px solid var(--primary);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: var(--transition-smooth);
+}
+
+.btn-promo:hover {
+    background: rgba(28, 61, 37, 0.06);
+}
+
+.btn-promo.active {
+    color: #ffffff;
+    background: var(--primary);
+}
+
+.btn-promo.active:hover {
+    background: var(--primary-hover);
+}
+
+.promo-hint {
+    display: block;
+    margin-top: 6px;
+}
+
 .bungalow-card input[type="checkbox"] {
     position: absolute;
     opacity: 0;

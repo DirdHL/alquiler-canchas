@@ -195,30 +195,46 @@ function getExtraHoursAmount(row) {
 }
 
 // ----------------------------------------------------
-// Servicios especiales guardados al inicio de las notas: "🍷 (x2) 🎂 🏍️ - comentario"
+// Servicios especiales guardados al inicio de las notas: "🍷 (x2) 🎂 🏍️ 💑 PROMO PAREJA - comentario"
 // ----------------------------------------------------
-const SERVICE_TOKEN_SRC = '(?:🍷\\s*\\(x\\d+\\)|🍷|🎂|🏍\\uFE0F?)';
+// Promociones: el título y lo que incluye salen en el mensaje de WhatsApp (Copiar Detalles).
+// "boton" es el id del botón del formulario que la marca.
+const PROMOS = {
+    pareja: { titulo: 'PROMO PAREJA', detalle: '1 BOTELLA DE VINO + 50% EN 1 CUATRIMOTO', icono: '💑', boton: 'btnPromoPareja' },
+    cumpleanera: { titulo: 'PROMO CUMPLEAÑERA', detalle: '1 BOTELLA DE VINO', icono: '🎉', boton: 'btnPromoCumpleanera' }
+};
+const PROMO_KEYS = Object.keys(PROMOS);
+
+// Marca de la promo en las notas, p. ej. "💑 PROMO PAREJA"
+function promoNoteToken(key) {
+    return `${PROMOS[key].icono} ${PROMOS[key].titulo}`;
+}
+
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const SERVICE_TOKEN_SRC = `(?:🍷\\s*\\(x\\d+\\)|🍷|🎂|🏍\\uFE0F?|${PROMO_KEYS.map(key => escapeRegExp(promoNoteToken(key))).join('|')})`;
 const SERVICE_NOTES_RE = new RegExp(`^(${SERVICE_TOKEN_SRC}(?:\\s+${SERVICE_TOKEN_SRC})*)(?:\\s+-\\s+([\\s\\S]*)|\\s*)$`, 'u');
 
 function parseServiceNotes(notes) {
     const text = (notes || '').trim();
     const match = text.match(SERVICE_NOTES_RE);
-    if (!match) return { vino: 0, torta: false, cuatrimoto: false, comment: text };
+    if (!match) return { vino: 0, torta: false, cuatrimoto: false, promo: '', comment: text };
     const icons = match[1];
     const wineCount = icons.match(/🍷\s*\(x(\d+)\)/u);
     return {
         vino: wineCount ? parseInt(wineCount[1]) : (icons.includes('🍷') ? 1 : 0),
         torta: icons.includes('🎂'),
         cuatrimoto: icons.includes('🏍'),
+        promo: PROMO_KEYS.find(key => icons.includes(promoNoteToken(key))) || '',
         comment: (match[2] || '').trim()
     };
 }
 
-function buildServiceNotes({ vino, torta, cuatrimoto, comment }) {
+function buildServiceNotes({ vino, torta, cuatrimoto, promo, comment }) {
     const icons = [];
     if (vino > 0) icons.push(`🍷 (x${vino})`);
     if (torta) icons.push('🎂');
     if (cuatrimoto) icons.push('🏍️');
+    if (PROMO_KEYS.includes(promo)) icons.push(promoNoteToken(promo));
     const text = (comment || '').trim();
     if (icons.length === 0) return text;
     return icons.join(' ') + (text ? ' - ' + text : '');
@@ -226,7 +242,31 @@ function buildServiceNotes({ vino, torta, cuatrimoto, comment }) {
 
 function getServiceIcons(notes) {
     const s = parseServiceNotes(notes);
-    return (s.vino > 0 ? '🍷' : '') + (s.torta ? '🎂' : '') + (s.cuatrimoto ? '🏍️' : '');
+    return (s.vino > 0 ? '🍷' : '') + (s.torta ? '🎂' : '') + (s.cuatrimoto ? '🏍️' : '') + (s.promo ? PROMOS[s.promo].icono : '');
+}
+
+// Promo marcada en el formulario de la reserva ('' si ninguna)
+function getSelectedPromo() {
+    return PROMO_KEYS.find(key => {
+        const btn = document.getElementById(PROMOS[key].boton);
+        return btn && btn.classList.contains('active');
+    }) || '';
+}
+
+// Marca una promo (o ninguna, con '') y muestra debajo lo que incluye
+function setSelectedPromo(key) {
+    PROMO_KEYS.forEach(k => {
+        const btn = document.getElementById(PROMOS[k].boton);
+        if (!btn) return;
+        btn.classList.toggle('active', k === key);
+        btn.setAttribute('aria-pressed', k === key ? 'true' : 'false');
+    });
+    const hint = document.getElementById('promoHint');
+    if (hint) {
+        hint.textContent = PROMO_KEYS.includes(key)
+            ? `Incluye: ${PROMOS[key].detalle.toLowerCase()}. Sale en el mensaje de WhatsApp.`
+            : 'Si el cliente tiene promo, márcala y saldrá en el mensaje de WhatsApp.';
+    }
 }
 
 // Horas de ingreso y salida para mostrar (incluye las horas extra en cualquier turno)
@@ -358,6 +398,11 @@ function setupEventListeners() {
     document.getElementById('formBooking').addEventListener('submit', handleSaveBooking);
     document.getElementById('btnDeleteBooking').addEventListener('click', handleDeleteBooking);
     document.getElementById('btnCopyReservation').addEventListener('click', copyReservationDetails);
+    // Promociones: tocar una la marca (y quita la otra); tocarla otra vez la desmarca
+    PROMO_KEYS.forEach(key => {
+        const btn = document.getElementById(PROMOS[key].boton);
+        if (btn) btn.addEventListener('click', () => setSelectedPromo(getSelectedPromo() === key ? '' : key));
+    });
     document.getElementById('formStatsAuth').addEventListener('submit', handleStatsAuth);
 
     // Inventario de vino (compartido en Supabase si existe la tabla "inventario")
@@ -946,6 +991,7 @@ function openBookingModal(dateStr = null) {
     if (tortaInput) tortaInput.checked = false;
     const cuatriInput = document.getElementById('bookingCuatrimoto');
     if (cuatriInput) cuatriInput.checked = false;
+    setSelectedPromo('');
 
     const personasInput = document.getElementById('bookingPersonas');
     if (personasInput) personasInput.value = 4;
@@ -1056,6 +1102,7 @@ function openBookingEditModal(booking) {
     if (tortaInput) tortaInput.checked = services.torta;
     const cuatriInput = document.getElementById('bookingCuatrimoto');
     if (cuatriInput) cuatriInput.checked = services.cuatrimoto;
+    setSelectedPromo(services.promo);
     document.getElementById('bookingComment').value = services.comment;
 
     // Medio de contacto
@@ -1905,6 +1952,7 @@ async function saveBookingFromForm() {
         vino: cantVino,
         torta: !!(document.getElementById('bookingTorta') && document.getElementById('bookingTorta').checked),
         cuatrimoto: !!(document.getElementById('bookingCuatrimoto') && document.getElementById('bookingCuatrimoto').checked),
+        promo: getSelectedPromo(),
         comment: document.getElementById('bookingComment').value
     });
     // Las filas editadas conservan su fecha de registro y, si son anteriores a cambios-229,
@@ -2403,7 +2451,7 @@ function initCalendar() {
             else if (b.horario === 'Horario Extendido') emoji = '✨';
             else if (b.horario === '9am a 12pm') emoji = '🌅';
 
-            // Servicios especiales (vino, torta, cuatrimoto) guardados al inicio de las notas
+            // Servicios especiales (vino, torta, cuatrimoto) y promo guardados al inicio de las notas
             const serviceIcons = getServiceIcons(b.notas);
             if (serviceIcons) emoji = emoji + ' ' + serviceIcons;
 
@@ -3252,6 +3300,12 @@ function copyReservationDetails() {
     }
     msg += `*Medio:* ${source}\n`;
     msg += `*Bungalow${selectedBungalows.length > 1 ? 's' : ''}:* ${bungalowStr}\n`;
+
+    // Promo marcada: el cliente ve cuál tiene y qué incluye
+    const promoKey = getSelectedPromo();
+    if (promoKey) {
+        msg += `\n*${PROMOS[promoKey].titulo}*: ${PROMOS[promoKey].detalle}\n`;
+    }
 
     if (pendiente <= 0) {
         msg += `\n*Total:* S/. ${total.toFixed(2)} (Cancelado)\n`;

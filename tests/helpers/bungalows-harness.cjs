@@ -249,6 +249,8 @@ function bungalowsHarness({ storage = new Map(), innerWidth = 1200, createClient
     const html = fs.readFileSync(path.join(ROOT, 'bungalows.html'), 'utf8');
     const { document, byId } = buildDocument(html);
     const dialogs = { alerts: [], confirms: [], confirmAnswer: true };
+    // Último texto copiado con "Copiar Detalles"
+    const clipboard = { text: null };
     const localStorage = {
         getItem: key => storage.has(key) ? storage.get(key) : null,
         setItem: (key, value) => storage.set(key, String(value)),
@@ -268,6 +270,7 @@ function bungalowsHarness({ storage = new Map(), innerWidth = 1200, createClient
         alert: (msg) => { dialogs.alerts.push(String(msg)); },
         confirm: (msg) => { dialogs.confirms.push(String(msg)); return dialogs.confirmAnswer; },
         prompt: () => null,
+        navigator: { clipboard: { writeText: async (text) => { clipboard.text = String(text); } } },
         setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
         FullCalendar: { Calendar: class { constructor(el, options) { this.options = options; } render() {} refetchEvents() {} getDate() { return new Date(); } updateSize() {} } },
         supabase: { createClient: (...args) => (createClient ? createClient(...args) : null) }
@@ -286,7 +289,8 @@ this.api = {
     initDatabase, initCalendar,
     setupEventListeners, openBookingModal, openBookingEditModal, handleSaveBooking, handleDeleteBooking,
     runDynamicCalculations, getBookingDateError, getDailyIncomeShare, updateDashboardStats,
-    consolidateBookingRows, getExtraHoursAmount, parseServiceNotes, toggleSidebarHandler,
+    consolidateBookingRows, getExtraHoursAmount, parseServiceNotes, getServiceIcons, toggleSidebarHandler,
+    copyReservationDetails,
     fetchBookings, getVinoInventory, planGroupUpdate, getScheduleHours,
     calculateBasePrice, computeBookingPricing
 };`, context, { filename: 'bungalows.js' });
@@ -302,7 +306,7 @@ this.api = {
         input.dispatchEvent({ type: 'change' });
     };
     const checkedBungalows = () => document.querySelectorAll('input[name="bungalowSelect"]:checked').map(c => Number(c.value));
-    return { api, el, document, storage, dialogs, window, submit, change, checkedBungalows };
+    return { api, el, document, storage, dialogs, clipboard, window, submit, change, checkedBungalows };
 }
 
 module.exports = { bungalowsHarness, fakeSupabase };

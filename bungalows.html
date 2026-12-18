@@ -21,8 +21,8 @@
     <!-- ExcelJS CDN -->
     <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="style.css?v=202612171017">
-    <link rel="stylesheet" href="bungalows.css?v=202612171017">
+    <link rel="stylesheet" href="style.css?v=202612180928">
+    <link rel="stylesheet" href="bungalows.css?v=202612180928">
     <script>
         // Muestra los errores de JS en un aviso que no bloquea la pantalla (antes eran alert()).
         (function () {
@@ -618,6 +618,16 @@
                                 <span style="font-weight: 500;">🏍️ Cuatrimoto</span>
                             </label>
                         </div>
+                    </div>
+
+                    <!-- Promoción: sale en el mensaje de WhatsApp (Copiar Detalles) y se guarda con la reserva -->
+                    <div class="form-group" style="margin-bottom: 16px;">
+                        <label style="display: block; margin-bottom: 8px; font-weight: 600;">Promoción</label>
+                        <div class="promo-options">
+                            <button type="button" id="btnPromoPareja" class="btn-promo" aria-pressed="false">💑 Promo Pareja</button>
+                            <button type="button" id="btnPromoCumpleanera" class="btn-promo" aria-pressed="false">🎉 Promo Cumpleañera</button>
+                        </div>
+                        <small class="text-secondary promo-hint" id="promoHint"></small>
                     </div>
 
                     <!-- Payment Information -->
@@ -1237,10 +1247,10 @@
     </div>
 
     <!-- Script triggers and main logic -->
-    <script src="bungalows.js?v=202612171017"></script>
+    <script src="bungalows.js?v=202612180928"></script>
     <!-- Ajusta el calendario al abrir/cerrar el menú lateral (igual que en Canchas y Polideportivo) -->
-    <script src="canchas-ui.js?v=202612171017"></script>
-    <script src="aviso-nube.js?v=202612171017"></script>
+    <script src="canchas-ui.js?v=202612180928"></script>
+    <script src="aviso-nube.js?v=202612180928"></script>
 </body>
 
 </html>
