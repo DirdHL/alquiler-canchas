@@ -285,8 +285,10 @@ test('colecta: importes, meses y totales', () => {
     assert.equal(L.importeBonito(120), 'S/ 120');
     assert.equal(L.textoMeses(['2027-02', '2027-01']), 'enero y febrero 2027');
     assert.equal(L.textoMeses(['2026-12', '2027-01']), 'diciembre 2026 y enero 2027');
-    assert.deepEqual(L.mesesParaElegir('2026-12-29', ['2027-08']),
-        ['2026-11', '2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-08']);
+    assert.deepEqual(L.mesesParaElegir('2026-12-29'), ['2027-01', '2027-02'], 'solo enero y febrero');
+    assert.deepEqual(L.mesesParaElegir('2027-02-28'), ['2027-01', '2027-02']);
+    assert.deepEqual(L.mesesParaElegir('2027-03-01'), ['2028-01', '2028-02']);
+    assert.deepEqual(L.mesesParaElegir('2026-12-29', ['2026-12', '2027-01']), ['2026-12', '2027-01', '2027-02'], 'no esconde el mes de un cobro anterior');
     assert.deepEqual(L.resumenColecta([
         { importe: 0.1, forma_pago: 'yape' }, { importe: '0.20', forma_pago: 'yape' }, { importe: 100, forma_pago: 'efectivo' }
     ]), { cantidad: 3, total: 100.3, yape: 0.3, efectivo: 100 });

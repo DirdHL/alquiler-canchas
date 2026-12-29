@@ -1906,7 +1906,7 @@
     function mesesColecta(f) {
         return '<fieldset class="campo"><legend>Mes inscrito</legend><div class="chips">' + L.mesesParaElegir(hoy(), f.meses).map(m =>
             '<button type="button" class="chip" data-accion="colecta-mes" data-valor="' + m + '" data-foco="cmes-' + m + '" aria-pressed="' + f.meses.includes(m) + '">'
-            + esc(primeraMayuscula(L.nombreMes(m))) + '</button>').join('') + '</div><span class="aviso-campo">Si son varios meses, márcalos todos.</span></fieldset>';
+            + esc(primeraMayuscula(L.nombreMes(m))) + '</button>').join('') + '</div><span class="aviso-campo">Si son los dos meses, marca ambos.</span></fieldset>';
     }
 
     function seccionPagoColecta(f) {

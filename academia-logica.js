@@ -441,11 +441,12 @@
         return listaNombres(orden.map(m => MESES[Number(m.slice(5)) - 1])) + ' ' + orden[0].slice(0, 4);
     }
 
-    // Los meses que se ofrecen: uno antes y cuatro después de hoy, más los ya elegidos.
+    // La academia es de verano: solo se ofrecen enero y febrero. Desde marzo salen los del año siguiente.
+    // Los ya elegidos se agregan para no esconder el mes de un cobro anterior al corregirlo.
     function mesesParaElegir(hoy, elegidos = []) {
-        const actual = hoy.slice(0, 7);
-        const meses = [-1, 0, 1, 2, 3, 4].map(n => moverMes(actual, n));
-        return Array.from(new Set(meses.concat(elegidos))).sort();
+        const { y, m } = partes(hoy);
+        const anio = m <= 2 ? y : y + 1;
+        return Array.from(new Set([anio + '-01', anio + '-02'].concat(elegidos))).sort();
     }
 
     function textoCurso(grupo) {
