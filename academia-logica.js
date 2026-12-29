@@ -10,6 +10,7 @@
     const PARENTESCOS = ['Mamá', 'Papá', 'Abuelo/a', 'Tío/a', 'Hermano/a', 'Otro'];
     const TIPOS_DOCUMENTO = { DNI: 'DNI', CE: 'Carné de extranjería', PAS: 'Pasaporte' };
     const MAYORIA_DE_EDAD = 18;
+    const FORMAS_PAGO = { yape: 'Yape', efectivo: 'Efectivo' };
 
     function normalizar(texto) {
         return String(texto ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -86,13 +87,36 @@
         return edad;
     }
 
+    // Con fecha de nacimiento la edad es exacta. Sin ella, se parte de la edad que dijeron
+    // y se suman los años que pasaron desde ese día.
+    function edadDe(alumno, hoy) {
+        if (esFecha(alumno.fecha_nacimiento)) return calcularEdad(alumno.fecha_nacimiento, hoy);
+        const anotada = Number(alumno.edad_anotada);
+        if (!anotada) return null;
+        return anotada + Math.max(0, calcularEdad(alumno.edad_anotada_el, hoy) || 0);
+    }
+
     function esMenor(alumno, hoy) {
-        const edad = calcularEdad(alumno.fecha_nacimiento, hoy);
+        const edad = edadDe(alumno, hoy);
         return edad !== null && edad < MAYORIA_DE_EDAD;
     }
 
+    // Edad escrita a mano ("9"). Devuelve null si no es una edad posible.
+    function leerEdad(texto) {
+        const limpio = String(texto ?? '').trim();
+        if (!/^\d{1,3}$/.test(limpio)) return null;
+        const edad = Number(limpio);
+        return edad >= 1 && edad <= 100 ? edad : null;
+    }
+
+    // Edad de lo que hay escrito en el formulario: manda la fecha; si no hay, la edad.
+    function edadEscrita(datos, hoy) {
+        if (datos.fecha_nacimiento) return calcularEdad(datos.fecha_nacimiento, hoy);
+        return leerEdad(datos.edad);
+    }
+
     function textoEdad(nacimiento, hoy) {
-        if (!nacimiento) return 'La edad se calcula sola con la fecha.';
+        if (!nacimiento) return 'Si no sabes la fecha, escribe solo la edad.';
         const edad = calcularEdad(nacimiento, hoy);
         if (edad === null || edad < 1 || edad > 100 || nacimiento > hoy) return 'Revisa la fecha de nacimiento.';
         const anios = edad === 1 ? '1 año' : edad + ' años';
@@ -245,6 +269,11 @@
         };
     }
 
+    // Quien se inscribe para enero no sale en las listas de diciembre.
+    function yaEmpezo(inscripcion, mes) {
+        return !inscripcion.desde || String(inscripcion.desde).slice(0, 7) <= mes;
+    }
+
     function historialPrevio(lista, alumnoId, fecha) {
         const fila = lista.filas.find(f => f.alumno.id === alumnoId);
         let faltas = 0;
@@ -318,15 +347,21 @@
             + ' veces este mes a su clase de ' + deporte + ' (el ' + dias + ' de ' + mes + '). ¿Todo bien? Cualquier cosa nos avisa.';
     }
 
-    function validarAlumno(datos, { hoy, documentosOcupados = [] }) {
+    function validarAlumno(datos, { hoy, documentosOcupados = [], nombreRepetido = false }) {
         const errores = [];
         if (!String(datos.nombres ?? '').trim()) errores.push('Escribe los nombres.');
         if (!String(datos.apellidos ?? '').trim()) errores.push('Escribe los apellidos.');
-        const errorDocumento = validarDocumento(datos.tipo_documento, datos.documento);
-        if (errorDocumento) errores.push(errorDocumento);
-        else if (documentosOcupados.includes(limpiarDocumento(datos.documento))) errores.push('Ese documento ya está registrado.');
-        const edad = calcularEdad(datos.fecha_nacimiento, hoy);
-        if (!datos.fecha_nacimiento) errores.push('Escribe la fecha de nacimiento.');
+        // El documento es opcional: no todos lo dan. Sin él, el nombre no se puede repetir.
+        if (limpiarDocumento(datos.documento)) {
+            const errorDocumento = validarDocumento(datos.tipo_documento, datos.documento);
+            if (errorDocumento) errores.push(errorDocumento);
+            else if (documentosOcupados.includes(limpiarDocumento(datos.documento))) errores.push('Ese documento ya está registrado.');
+        } else if (nombreRepetido) {
+            errores.push('Ya hay un alumno que se llama así. Si es otra persona, escribe su DNI para diferenciarlos.');
+        }
+        const edad = edadEscrita(datos, hoy);
+        if (!datos.fecha_nacimiento && !String(datos.edad ?? '').trim()) errores.push('Escribe la fecha de nacimiento o la edad.');
+        else if (!datos.fecha_nacimiento && edad === null) errores.push('La edad debe ser un número entre 1 y 100.');
         else if (edad === null || edad < 1 || edad > 100 || datos.fecha_nacimiento > hoy) errores.push('Revisa la fecha de nacimiento.');
         // Si es mayor de edad, los apoderados (contactos) son opcionales.
         const apoderados = (datos.apoderados || []).filter(a => [a.nombre, a.documento, a.celular].some(v => String(v ?? '').trim()));
@@ -342,7 +377,143 @@
         return errores;
     }
 
-    function validarGrupo(datos) { 
+    // ---------- Colecta (inscripción con su cobro) ----------
+
+    function mismoNombre(alumnos, nombres, apellidos) {
+        const clave = persona => normalizar(nombreCompleto(persona)).replace(/\s+/g, ' ');
+        const buscado = clave({ nombres, apellidos });
+        return buscado ? alumnos.find(a => clave(a) === buscado) || null : null;
+    }
+
+    // Alumnos ya registrados que se parecen a lo que se está escribiendo, para no crearlos dos veces.
+    function alumnosParecidos(alumnos, { nombres, apellidos, documento }, maximo = 4) {
+        const dni = limpiarDocumento(documento);
+        const partesBuscadas = normalizar(String(nombres ?? '') + ' ' + String(apellidos ?? '')).split(/\s+/).filter(Boolean);
+        const buscarNombre = partesBuscadas.join('').length >= 3;
+        return ordenarAlumnos(alumnos.filter(a => {
+            if (dni.length >= 6 && a.documento === dni) return true;
+            if (!buscarNombre) return false;
+            const palabras = normalizar(nombreCompleto(a)).split(/\s+/);
+            return partesBuscadas.every(parte => palabras.some(palabra => palabra.startsWith(parte)));
+        })).slice(0, maximo);
+    }
+
+    // "0012" y "12" son el mismo recibo.
+    function claveRecibo(texto) {
+        const limpio = normalizar(texto);
+        return /^\d+$/.test(limpio) ? limpio.replace(/^0+(?=\d)/, '') : limpio;
+    }
+
+    // El que sigue al último recibo registrado, con su mismo formato: 0012 → 0013, A-9 → A-10.
+    // Se salta los que ya están usados. Si todavía no hay ninguno, devuelve ''.
+    function siguienteRecibo(cobros) {
+        const ultimo = cobros.filter(c => /\d$/.test(String(c.recibo ?? '').trim()))
+            .reduce((a, b) => (!a || Date.parse(b.creado_en) > Date.parse(a.creado_en) ? b : a), null);
+        if (!ultimo) return '';
+        const usados = new Set(cobros.map(c => claveRecibo(c.recibo)));
+        const [, prefijo, numero] = String(ultimo.recibo).trim().match(/^(.*?)(\d+)$/);
+        let n = BigInt(numero);
+        let siguiente;
+        do {
+            n += 1n;
+            siguiente = prefijo + String(n).padStart(numero.length, '0');
+        } while (usados.has(claveRecibo(siguiente)));
+        return siguiente;
+    }
+
+    function leerImporte(texto) {
+        const limpio = String(texto ?? '').trim().replace(/^s\/\.?\s*/i, '').replace(/\s+/g, '');
+        if (!/^\d{1,5}([.,]\d{1,2})?$/.test(limpio)) return null;
+        return Number(limpio.replace(',', '.'));
+    }
+
+    function importeBonito(importe) {
+        const centimos = Math.round(Number(importe || 0) * 100);
+        const soles = String(Math.floor(centimos / 100)).replace(/\B(?=(\d{3})+$)/g, ',');
+        return 'S/ ' + soles + (centimos % 100 ? '.' + dos(centimos % 100) : '');
+    }
+
+    function textoMeses(meses) {
+        const orden = (meses || []).slice().sort();
+        if (!orden.length) return '';
+        const mismoAnio = orden.every(m => m.slice(0, 4) === orden[0].slice(0, 4));
+        if (!mismoAnio) return listaNombres(orden.map(nombreMes));
+        return listaNombres(orden.map(m => MESES[Number(m.slice(5)) - 1])) + ' ' + orden[0].slice(0, 4);
+    }
+
+    // Los meses que se ofrecen: uno antes y cuatro después de hoy, más los ya elegidos.
+    function mesesParaElegir(hoy, elegidos = []) {
+        const actual = hoy.slice(0, 7);
+        const meses = [-1, 0, 1, 2, 3, 4].map(n => moverMes(actual, n));
+        return Array.from(new Set(meses.concat(elegidos))).sort();
+    }
+
+    function textoCurso(grupo) {
+        return (DEPORTES[grupo.deporte] || '') + ' ' + String(grupo.nombre ?? '').trim();
+    }
+
+    function textoHorario(grupo) {
+        return textoDias(grupo.dias) + ' · ' + rangoHoras(grupo);
+    }
+
+    // Una fila de la colecta lista para mostrar. Los datos del alumno salen de su ficha (así, si
+    // se corrige ahí, se corrige aquí); si ya fue eliminado, quedan los que se guardaron con el cobro.
+    function filaColecta(cobro, alumno) {
+        const apoderado = alumno && (alumno.apoderados || []).slice().sort((a, b) => a.orden - b.orden)[0];
+        return {
+            alumno: alumno ? nombreCompleto(alumno) : cobro.alumno,
+            documento: alumno ? alumno.documento || '' : '',
+            apoderado: apoderado ? apoderado.nombre : cobro.apoderado || '',
+            contacto: apoderado ? apoderado.celular : cobro.contacto || '',
+            edad: (alumno && edadDe(alumno, cobro.fecha)) || cobro.edad || null,
+            mes: textoMeses(cobro.meses),
+            formaPago: FORMAS_PAGO[cobro.forma_pago] || cobro.forma_pago
+        };
+    }
+
+    function resumenColecta(cobros) {
+        const centimos = { total: 0, yape: 0, efectivo: 0 };
+        cobros.forEach(cobro => {
+            const valor = Math.round(Number(cobro.importe) * 100);
+            centimos.total += valor;
+            if (cobro.forma_pago in FORMAS_PAGO) centimos[cobro.forma_pago] += valor;
+        });
+        return { cantidad: cobros.length, total: centimos.total / 100, yape: centimos.yape / 100, efectivo: centimos.efectivo / 100 };
+    }
+
+    // datos.alumnoId = alumno ya registrado: no se vuelven a pedir sus datos.
+    // datos.grupoNuevo = horario que se crea en el mismo paso; si no, datos.grupoId.
+    function validarInscripcion(datos, { hoy, alumnos = [], corrigiendo = false }) {
+        const errores = [];
+        if (!datos.alumnoId && !corrigiendo) {
+            if (!String(datos.nombres ?? '').trim()) errores.push('Escribe los nombres del alumno.');
+            if (!String(datos.apellidos ?? '').trim()) errores.push('Escribe los apellidos del alumno.');
+            const dni = limpiarDocumento(datos.documento);
+            const conEseDni = dni && alumnos.find(a => a.documento === dni);
+            if (dni && validarDocumento('DNI', dni)) errores.push(validarDocumento('DNI', dni));
+            else if (conEseDni) errores.push('Ese DNI ya es de ' + nombreCompleto(conEseDni) + '. Elígelo en «¿Ya está registrado?».');
+            else if (!dni && mismoNombre(alumnos, datos.nombres, datos.apellidos)) {
+                errores.push('Ya hay un alumno que se llama así. Elígelo en «¿Ya está registrado?» o, si es otra persona, escribe su DNI.');
+            }
+            const edad = leerEdad(datos.edad);
+            if (edad === null) errores.push(String(datos.edad ?? '').trim() ? 'La edad debe ser un número entre 1 y 100.' : 'Escribe la edad.');
+            const menor = edad !== null && edad < MAYORIA_DE_EDAD;
+            const conApoderado = String(datos.apoderado ?? '').trim();
+            const conContacto = String(datos.contacto ?? '').trim();
+            if (menor && !conApoderado) errores.push('Es menor de edad: escribe el nombre del apoderado.');
+            if ((menor || conApoderado || conContacto) && !celularValido(datos.contacto)) errores.push('El número de contacto debe tener 9 números y empezar con 9.');
+        }
+        if (datos.grupoNuevo) errores.push(...validarGrupo(datos.grupoNuevo));
+        else if (!datos.grupoId && !corrigiendo) errores.push('Elige el curso y horario.');
+        if (!esFecha(datos.fecha)) errores.push('Escribe la fecha del recibo.');
+        else if (datos.fecha > hoy) errores.push('La fecha del recibo no puede ser después de hoy.');
+        if (!(datos.meses || []).length) errores.push('Elige el mes inscrito.');
+        if (leerImporte(datos.importe) === null) errores.push('Escribe el importe solo con números. Por ejemplo: 120 o 120.50.');
+        if (!FORMAS_PAGO[datos.forma_pago]) errores.push('Elige la forma de pago: Yape o efectivo.');
+        return errores;
+    }
+
+    function validarGrupo(datos) {
         const errores = [];
         if (!String(datos.nombre ?? '').trim()) errores.push('Escribe el nombre del grupo.');
         if (!DEPORTES[datos.deporte]) errores.push('Elige el deporte.');
@@ -357,12 +528,14 @@
     }
 
     const api = {
-        DIAS, DIAS_CORTOS, DIAS_MINI, MESES, DEPORTES, PARENTESCOS, TIPOS_DOCUMENTO, MAYORIA_DE_EDAD,
+        DIAS, DIAS_CORTOS, DIAS_MINI, MESES, DEPORTES, PARENTESCOS, TIPOS_DOCUMENTO, MAYORIA_DE_EDAD, FORMAS_PAGO,
         normalizar, soloDigitos, fechaISO, esFecha, diaSemana, sumarDias, fechaCorta, fechaLarga, nombreMes, moverMes, ultimoDiaDelMes,
-        calcularEdad, esMenor, textoEdad, validarDocumento, limpiarDocumento, limpiarCelular, celularValido, celularBonito,
+        calcularEdad, edadDe, edadEscrita, leerEdad, esMenor, textoEdad, validarDocumento, limpiarDocumento, limpiarCelular, celularValido, celularBonito,
         minutos, horaCorta, rangoHoras, textoDias, nombreCompleto, nombreCorto, primerNombre, iniciales, listaNombres,
-        ordenarAlumnos, ordenarGrupos, fechasDeClase, armarListaMes, historialPrevio, notaPrevia, notaConFaltaDeHoy,
-        estadoDelDia, contactoDe, enlaceWhatsApp, mensajeFalta, mensajeFaltasDelMes, validarAlumno, validarGrupo
+        ordenarAlumnos, ordenarGrupos, fechasDeClase, armarListaMes, yaEmpezo, historialPrevio, notaPrevia, notaConFaltaDeHoy,
+        estadoDelDia, contactoDe, enlaceWhatsApp, mensajeFalta, mensajeFaltasDelMes, validarAlumno, validarGrupo,
+        mismoNombre, alumnosParecidos, claveRecibo, siguienteRecibo, leerImporte, importeBonito, textoMeses, mesesParaElegir, textoCurso, textoHorario,
+        filaColecta, resumenColecta, validarInscripcion
     };
 
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

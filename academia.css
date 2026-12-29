@@ -175,6 +175,9 @@ button:disabled { cursor: default; opacity: .6; }
     text-align: center;
 }
 
+.nav-inferior.cinco { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.nav-inferior.cinco a { font-size: 11px; line-height: 1.2; }
+
 .nav-inferior a .icono { width: 22px; height: 22px; }
 .nav-inferior a[aria-current="page"] { color: var(--natacion); font-weight: 700; }
 
@@ -215,6 +218,8 @@ button:disabled { cursor: default; opacity: .6; }
 .boton-primario { background: var(--texto); border-color: var(--texto); color: #FFFFFF; }
 .boton-secundario { background: var(--superficie); border-color: var(--borde-fuerte); color: var(--texto); }
 .boton-peligro { background: var(--superficie); border-color: #E9B4B4; color: var(--rojo); }
+.boton-rojo { background: var(--rojo); border-color: var(--rojo); color: #FFFFFF; }
+.boton-texto.boton-borrar { color: var(--rojo); }
 .boton-whatsapp { background: var(--verde-suave); border-color: #B5DFC7; color: var(--verde); }
 .boton-texto { background: transparent; border-color: transparent; color: var(--enlace); }
 .boton-chico { min-height: 40px; padding: 0 12px; font-size: 14px; }
@@ -630,7 +635,17 @@ input[type="date"], input[type="time"], input[type="search"], input:not([type]),
 textarea { min-height: 80px; resize: vertical; }
 .aviso-campo { color: var(--texto-2); font-size: 13px; min-height: 0; }
 .aviso-campo:empty { display: none; }
-#aviso-documento { color: var(--ambar); font-weight: 600; }
+#aviso-documento, .aviso-ambar { color: var(--ambar); font-weight: 600; }
+.campo-doble.campo-mitad { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* Colecta */
+.estadisticas.estadisticas-colecta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.estadisticas-colecta .estadistica:first-child { grid-column: 1 / -1; }
+.estadisticas-colecta .estadistica-valor { white-space: nowrap; }
+.importe { flex: none; font-variant-numeric: tabular-nums; }
+.sugerencias { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--radio); background: var(--ambar-suave); }
+.sugerencias .opcion-grupo { background: var(--superficie); text-align: left; }
+.lista-puntos { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 20px; }
 
 .check { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; }
 .check input { width: 20px; height: 20px; }
@@ -654,6 +669,7 @@ textarea { min-height: 80px; resize: vertical; }
     border-radius: var(--radio);
 }
 .apoderado-form legend { padding: 0 6px; font-weight: 700; font-size: 14px; }
+.apoderado-form .campo legend { padding: 0; font-weight: 600; }
 .apoderado-form .boton-texto { align-self: flex-start; color: var(--rojo); }
 
 .grupo-check { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; }

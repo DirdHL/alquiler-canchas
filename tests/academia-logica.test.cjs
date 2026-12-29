@@ -230,7 +230,8 @@ test('validar alumno antes de guardar', () => {
 
     const vacio = L.validarAlumno({ tipo_documento: 'DNI', apoderados: [{ nombre: '', documento: '', celular: '' }] }, { hoy });
     assert.ok(vacio.includes('Escribe los nombres.'));
-    assert.ok(vacio.includes('Escribe la fecha de nacimiento.'));
+    assert.ok(vacio.includes('Escribe la fecha de nacimiento o la edad.'));
+    assert.ok(!vacio.some(e => e.includes('DNI')), 'el DNI es opcional');
     assert.ok(vacio.includes('Elige al menos un horario.'));
     assert.ok(!vacio.some(e => e.includes('del apoderado')), 'un apoderado en blanco no cuenta');
 });
@@ -245,4 +246,109 @@ test('validar horario', () => {
     assert.deepEqual(L.validarGrupo({ ...bueno, deporte: 'voley' }), []);
     assert.deepEqual(L.validarGrupo({ ...bueno, deporte: 'futbol' }), []);
     assert.deepEqual(L.validarGrupo({ ...bueno, deporte: 'tenis', nombre: ' ' }), ['Escribe el nombre del grupo.', 'Elige el deporte.']);
+});
+
+test('sin DNI y sin fecha de nacimiento', () => {
+    const hoy = '2026-12-29';
+    const nino = {
+        nombres: 'Lucía', apellidos: 'Ramos', tipo_documento: 'DNI', documento: '', fecha_nacimiento: '', edad: '9',
+        apoderados: [{ nombre: 'Rosa', celular: '912345678' }], grupos: ['g1']
+    };
+    assert.deepEqual(L.validarAlumno(nino, { hoy }), []);
+    assert.deepEqual(L.validarAlumno({ ...nino, edad: 'nueve' }, { hoy }), ['La edad debe ser un número entre 1 y 100.']);
+    assert.deepEqual(L.validarAlumno({ ...nino, apoderados: [] }, { hoy }), ['Es menor de edad: registra al menos un apoderado.']);
+    assert.match(L.validarAlumno(nino, { hoy, nombreRepetido: true })[0], /escribe su DNI/);
+    assert.deepEqual(L.validarAlumno({ ...nino, documento: '70000001' }, { hoy, nombreRepetido: true }), [], 'con DNI sí se diferencia');
+
+    assert.equal(L.edadDe({ edad_anotada: 9, edad_anotada_el: '2026-12-29' }, hoy), 9);
+    assert.equal(L.edadDe({ edad_anotada: 9, edad_anotada_el: '2026-12-29' }, '2028-01-05'), 10, 'avanza sola');
+    assert.equal(L.edadDe({ edad_anotada: 9, edad_anotada_el: '2026-12-29' }, '2026-12-01'), 9);
+    assert.equal(L.edadDe({ fecha_nacimiento: '2016-12-29', edad_anotada: 3 }, hoy), 10, 'manda la fecha');
+    assert.equal(L.edadDe({ fecha_nacimiento: null }, hoy), null);
+    assert.equal(L.esMenor({ edad_anotada: 17, edad_anotada_el: hoy }, hoy), true);
+});
+
+test('quien se inscribe para enero no sale en diciembre', () => {
+    assert.equal(L.yaEmpezo({ desde: '2027-01-01' }, '2026-12'), false);
+    assert.equal(L.yaEmpezo({ desde: '2027-01-01' }, '2027-01'), true);
+    assert.equal(L.yaEmpezo({ desde: '2026-12-17' }, '2026-12'), true, 'registrado a mitad de mes: sale en todo el mes');
+    assert.equal(L.yaEmpezo({}, '2026-12'), true);
+});
+
+test('colecta: importes, meses y totales', () => {
+    assert.equal(L.leerImporte('120'), 120);
+    assert.equal(L.leerImporte(' S/ 120,50 '), 120.5);
+    assert.equal(L.leerImporte('s/.80'), 80);
+    assert.equal(L.leerImporte('0'), 0, 'beca completa');
+    for (const malo of ['', 'abc', '1,200', '-5', '12.345', null]) assert.equal(L.leerImporte(malo), null, String(malo));
+    assert.equal(L.importeBonito(1234567.5), 'S/ 1,234,567.50');
+    assert.equal(L.importeBonito(120), 'S/ 120');
+    assert.equal(L.textoMeses(['2027-02', '2027-01']), 'enero y febrero 2027');
+    assert.equal(L.textoMeses(['2026-12', '2027-01']), 'diciembre 2026 y enero 2027');
+    assert.deepEqual(L.mesesParaElegir('2026-12-29', ['2027-08']),
+        ['2026-11', '2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-08']);
+    assert.deepEqual(L.resumenColecta([
+        { importe: 0.1, forma_pago: 'yape' }, { importe: '0.20', forma_pago: 'yape' }, { importe: 100, forma_pago: 'efectivo' }
+    ]), { cantidad: 3, total: 100.3, yape: 0.3, efectivo: 100 });
+});
+
+test('colecta: encontrar al que ya está registrado', () => {
+    const alumnos = [{ ...ANA, documento: '71234567' }, { ...BETO, documento: null }];
+    assert.deepEqual(L.alumnosParecidos(alumnos, { nombres: 'ana', apellidos: 'per' }).map(a => a.id), ['a1']);
+    assert.deepEqual(L.alumnosParecidos(alumnos, { nombres: 'Be', apellidos: '' }), [], 'con 2 letras todavía no');
+    assert.deepEqual(L.alumnosParecidos(alumnos, { nombres: 'Otro', apellidos: 'Nombre', documento: '71234567' }).map(a => a.id), ['a1']);
+    assert.equal(L.mismoNombre(alumnos, ' BETO ', 'ramós').id, 'a2');
+    assert.equal(L.mismoNombre(alumnos, '', ''), null);
+});
+
+test('colecta: validar la inscripción', () => {
+    const hoy = '2026-12-29';
+    const buena = {
+        nombres: 'Lucía', apellidos: 'Vega', edad: '9', documento: '', apoderado: 'Rosa Vega', contacto: '912 345 678',
+        grupoId: 'g1', fecha: hoy, recibo: '', meses: ['2027-01'], importe: '120', forma_pago: 'yape'
+    };
+    const alumnos = [{ ...ANA, documento: '71234567' }];
+    assert.deepEqual(L.validarInscripcion(buena, { hoy, alumnos }), []);
+    assert.deepEqual(L.validarInscripcion({ ...buena, apoderado: '', contacto: '' }, { hoy }), [
+        'Es menor de edad: escribe el nombre del apoderado.', 'El número de contacto debe tener 9 números y empezar con 9.'
+    ]);
+    assert.deepEqual(L.validarInscripcion({ ...buena, edad: '30', apoderado: '', contacto: '' }, { hoy }), [], 'adulto: sin apoderado');
+    assert.match(L.validarInscripcion({ ...buena, nombres: 'ana lucia', apellidos: 'perez soto' }, { hoy, alumnos })[0], /Ya hay un alumno/);
+    assert.deepEqual(L.validarInscripcion({ ...buena, nombres: 'ana lucia', apellidos: 'perez soto', documento: '70000001' }, { hoy, alumnos }), []);
+    assert.match(L.validarInscripcion({ ...buena, documento: '71234567' }, { hoy, alumnos })[0], /ya es de Ana Lucía/);
+
+    const pago = { alumnoId: 'a1', grupoId: 'g1', fecha: hoy, meses: ['2027-01'], importe: '120', forma_pago: 'efectivo' };
+    assert.deepEqual(L.validarInscripcion(pago, { hoy, alumnos }), [], 'si ya está registrado solo se pide el pago');
+    assert.deepEqual(L.validarInscripcion({ ...pago, grupoId: '', fecha: '2026-12-30', meses: [], importe: '', forma_pago: '' }, { hoy }), [
+        'Elige el curso y horario.', 'La fecha del recibo no puede ser después de hoy.', 'Elige el mes inscrito.',
+        'Escribe el importe solo con números. Por ejemplo: 120 o 120.50.', 'Elige la forma de pago: Yape o efectivo.'
+    ]);
+    assert.deepEqual(L.validarInscripcion({ ...pago, grupoId: '', grupoNuevo: { deporte: 'voley', nombre: '', dias: [1], hora_inicio: '09:00', hora_fin: '10:00' } }, { hoy }),
+        ['Escribe el nombre del grupo.']);
+});
+
+test('colecta: la fila usa la ficha del alumno y, si ya no existe, lo que se guardó con el cobro', () => {
+    const cobro = { fecha: '2026-12-29', alumno: 'Ana Peres', apoderado: 'Rosa', contacto: '911111111', edad: 9, meses: ['2027-01'], forma_pago: 'yape' };
+    const alumno = { ...ANA, documento: null, edad_anotada: 10, edad_anotada_el: '2026-12-29', apoderados: [{ nombre: 'Rosa Soto', celular: '922222222', orden: 1 }] };
+    assert.deepEqual(L.filaColecta(cobro, alumno),
+        { alumno: 'Ana Lucía Pérez Soto', documento: '', apoderado: 'Rosa Soto', contacto: '922222222', edad: 10, mes: 'enero 2027', formaPago: 'Yape' });
+    assert.deepEqual(L.filaColecta(cobro, null),
+        { alumno: 'Ana Peres', documento: '', apoderado: 'Rosa', contacto: '911111111', edad: 9, mes: 'enero 2027', formaPago: 'Yape' });
+    assert.equal(L.textoCurso(GRUPO), 'Natación Básico');
+    assert.equal(L.textoHorario(GRUPO), 'Lun, Mié, Vie · 4:00 a 5:00 pm');
+});
+
+test('colecta: el N° de recibo que sigue', () => {
+    const c = (recibo, minuto) => ({ recibo, creado_en: '2026-12-29T10:' + minuto + ':00+00:00' });
+    assert.equal(L.siguienteRecibo([]), '', 'el primero se escribe a mano');
+    assert.equal(L.siguienteRecibo([c(null, '01')]), '');
+    assert.equal(L.siguienteRecibo([c('0011', '01'), c('0012', '02')]), '0013');
+    assert.equal(L.siguienteRecibo([c('0012', '02'), c('0011', '01'), c(null, '03')]), '0013', 'no importa el orden ni los que no tienen recibo');
+    assert.equal(L.siguienteRecibo([c('099', '01')]), '100');
+    assert.equal(L.siguienteRecibo([c('A-9', '01')]), 'A-10');
+    assert.equal(L.siguienteRecibo([c('001-00099', '01')]), '001-00100');
+    assert.equal(L.siguienteRecibo([c('0020', '01'), c('0021', '02'), c('0019', '03')]), '0022', 'si se registra uno atrasado, se salta los usados');
+    assert.equal(L.siguienteRecibo([c('0012', '01'), c('0500', '02')]), '0501', 'si lo cambian, sigue desde ahí');
+    assert.equal(L.claveRecibo(' 0012 '), L.claveRecibo('12'));
+    assert.equal(L.claveRecibo('000'), '0');
 });

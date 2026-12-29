@@ -195,7 +195,7 @@ function getExtraHoursAmount(row) {
 }
 
 // ----------------------------------------------------
-// Servicios especiales guardados al inicio de las notas: "🍷 (x2) 🎂 🏍️ 💑 PROMO PAREJA - comentario"
+// Servicios especiales guardados al inicio de las notas: "🍷 (x2) 🎂 🏍️ 💑 PROMO PAREJA ⏰ INGRESO 2H ANTES - comentario"
 // ----------------------------------------------------
 // Promociones: el título y lo que incluye salen en el mensaje de WhatsApp (Copiar Detalles).
 // "boton" es el id del botón del formulario que la marca.
@@ -211,30 +211,36 @@ function promoNoteToken(key) {
 }
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const SERVICE_TOKEN_SRC = `(?:🍷\\s*\\(x\\d+\\)|🍷|🎂|🏍\\uFE0F?|${PROMO_KEYS.map(key => escapeRegExp(promoNoteToken(key))).join('|')})`;
+// Horas extra que se usan ANTES del ingreso (el cliente llega más temprano). "horas_extras" guarda el total
+// de horas extra (antes + después) y esta marca dice cuántas de ellas son antes; sin marca, todas son después.
+const EARLY_HOURS_TOKEN_SRC = '⏰ INGRESO \\d+H ANTES';
+const SERVICE_TOKEN_SRC = `(?:🍷\\s*\\(x\\d+\\)|🍷|🎂|🏍\\uFE0F?|${EARLY_HOURS_TOKEN_SRC}|${PROMO_KEYS.map(key => escapeRegExp(promoNoteToken(key))).join('|')})`;
 const SERVICE_NOTES_RE = new RegExp(`^(${SERVICE_TOKEN_SRC}(?:\\s+${SERVICE_TOKEN_SRC})*)(?:\\s+-\\s+([\\s\\S]*)|\\s*)$`, 'u');
 
 function parseServiceNotes(notes) {
     const text = (notes || '').trim();
     const match = text.match(SERVICE_NOTES_RE);
-    if (!match) return { vino: 0, torta: false, cuatrimoto: false, promo: '', comment: text };
+    if (!match) return { vino: 0, torta: false, cuatrimoto: false, promo: '', horasAntes: 0, comment: text };
     const icons = match[1];
     const wineCount = icons.match(/🍷\s*\(x(\d+)\)/u);
+    const earlyHours = icons.match(/⏰ INGRESO (\d+)H ANTES/u);
     return {
         vino: wineCount ? parseInt(wineCount[1]) : (icons.includes('🍷') ? 1 : 0),
         torta: icons.includes('🎂'),
         cuatrimoto: icons.includes('🏍'),
         promo: PROMO_KEYS.find(key => icons.includes(promoNoteToken(key))) || '',
+        horasAntes: earlyHours ? parseInt(earlyHours[1]) : 0,
         comment: (match[2] || '').trim()
     };
 }
 
-function buildServiceNotes({ vino, torta, cuatrimoto, promo, comment }) {
+function buildServiceNotes({ vino, torta, cuatrimoto, promo, horasAntes, comment }) {
     const icons = [];
     if (vino > 0) icons.push(`🍷 (x${vino})`);
     if (torta) icons.push('🎂');
     if (cuatrimoto) icons.push('🏍️');
     if (PROMO_KEYS.includes(promo)) icons.push(promoNoteToken(promo));
+    if (horasAntes > 0) icons.push(`⏰ INGRESO ${horasAntes}H ANTES`);
     const text = (comment || '').trim();
     if (icons.length === 0) return text;
     return icons.join(' ') + (text ? ' - ' + text : '');
@@ -277,17 +283,36 @@ function formatHour12(hour24, lowercase = false) {
     return lowercase ? text.toLowerCase() : text;
 }
 
-function getScheduleHours(horario, extraHours = 0, lowercase = false) {
-    let startHour = 15, endHour = 12; // Día y Noche
-    if (horario === 'Full Day' || horario === 'Horario Extendido') {
-        startHour = 9; endHour = 18;
-    } else if (horario === '9am a 12pm') {
-        startHour = 9; endHour = 12;
-    }
+// Horas normales de cada turno (formato 24 h), sin horas extra
+function getBaseScheduleHours(horario) {
+    if (horario === 'Full Day' || horario === 'Horario Extendido') return { startHour: 9, endHour: 18 };
+    if (horario === '9am a 12pm') return { startHour: 9, endHour: 12 };
+    return { startHour: 15, endHour: 12 }; // Día y Noche
+}
+
+// extraHours: horas después de la salida; earlyHours: horas antes del ingreso
+function getScheduleHours(horario, extraHours = 0, lowercase = false, earlyHours = 0) {
+    const { startHour, endHour } = getBaseScheduleHours(horario);
     return {
-        start: formatHour12(startHour, lowercase),
+        start: formatHour12(startHour - (parseInt(earlyHours) || 0), lowercase),
         end: formatHour12(endHour + (parseInt(extraHours) || 0), lowercase)
     };
+}
+
+// Horas extra de una reserva guardada, separadas en antes del ingreso y después de la salida
+function getRowExtraHours(row) {
+    const total = parseInt(row && row.horas_extras) || 0;
+    const marked = parseServiceNotes(row && (row.notas || row.observaciones)).horasAntes;
+    const before = Math.min(marked, Math.max(0, total));
+    return { before, after: total - before };
+}
+
+// Horas extra escritas en el formulario
+function getFormExtraHours() {
+    const read = (id) => Math.max(0, parseInt(document.getElementById(id).value) || 0);
+    const before = read('bookingHorasAntes');
+    const after = read('bookingHorasExtras');
+    return { before, after, total: before + after };
 }
 
 // Initialize Page
@@ -469,13 +494,15 @@ function setupEventListeners() {
     });
 
     // Handle extra hours input to toggle price field
-    document.getElementById('bookingHorasExtras').addEventListener('input', syncExtraHoursPriceState);
+    ['bookingHorasAntes', 'bookingHorasExtras'].forEach(id => {
+        document.getElementById(id).addEventListener('input', syncExtraHoursPriceState);
+    });
 
     // Dynamic field change triggers for calculations
     const calcFields = [
         'bookingCheckIn', 'bookingCheckOut', 'bookingHorario',
         'bookingPersonas', 'bookingAdicionales', 'bookingNinoPequeno', 'bookingNinosAdicionales',
-        'bookingHorasExtras', 'bookingAdicionalHoras',
+        'bookingHorasAntes', 'bookingHorasExtras', 'bookingAdicionalHoras',
         'bookingTotal', 'bookingAdelanto', 'bookingPendiente'
     ];
     calcFields.forEach(id => {
@@ -888,7 +915,7 @@ function setupInventoryRealtime() {
 }
 
 function syncExtraHoursPriceState() {
-    const extraHours = parseInt(document.getElementById('bookingHorasExtras').value) || 0;
+    const extraHours = getFormExtraHours().total;
     const priceInput = document.getElementById('bookingAdicionalHoras');
     priceInput.disabled = extraHours <= 0;
     if (extraHours <= 0) priceInput.value = 0;
@@ -1170,7 +1197,9 @@ function loadBookingRowsIntoForm(rows, { keepSchedule = false } = {}) {
         const money = sum(r => num(r.adicional_horas));
         extraHoursPrice = extraHours > 0 ? Math.round((money / (extraHours * count)) * 100) / 100 : 0;
     }
-    document.getElementById('bookingHorasExtras').value = extraHours;
+    const rowHours = getRowExtraHours(primary);
+    document.getElementById('bookingHorasAntes').value = rowHours.before;
+    document.getElementById('bookingHorasExtras').value = rowHours.after;
     document.getElementById('bookingAdicionalHoras').value = extraHoursPrice;
     syncExtraHoursPriceState();
 
@@ -1329,12 +1358,17 @@ function runDynamicCalculations() {
         ? (horario === 'Full Day' ? checkIn : addDaysToDateString(checkIn, 1))
         : '';
 
+    // Hora real de ingreso y salida con las horas extra, para confirmarla con el cliente
+    const formHours = getFormExtraHours();
+    const schedule = getScheduleHours(horario, formHours.after, false, formHours.before);
+    document.getElementById('extraHoursHint').textContent = `Ingresa ${schedule.start} y sale ${schedule.end}.`;
+
     const pricing = computeBookingPricing({
         checkIn, checkOut, horario,
         numBungalows: document.querySelectorAll('input[name="bungalowSelect"]:checked').length,
         adicionales: parseInt(document.getElementById('bookingAdicionales').value) || 0,
         ninosAdicionales: parseInt(document.getElementById('bookingNinosAdicionales').value) || 0,
-        extraHours: parseInt(document.getElementById('bookingHorasExtras').value) || 0,
+        extraHours: formHours.total,
         extraHoursPrice: parseFloat(document.getElementById('bookingAdicionalHoras').value) || 0
     });
     const { basePrice, guestsFee, extrasTotal } = pricing;
@@ -1420,7 +1454,7 @@ function updateBungalowAvailability() {
     const checkIn = document.getElementById('bookingCheckIn').value;
     const checkOut = document.getElementById('bookingCheckOut').value;
     const horario = document.getElementById('bookingHorario').value;
-    const extraHours = parseInt(document.getElementById('bookingHorasExtras').value) || 0;
+    const extraHours = getFormExtraHours();
     // En edición se ignoran solo las filas que se van a modificar (todo el grupo o solo este bungalow)
     const excludeIds = getEditTargetRows().map(b => b.id);
 
@@ -1431,7 +1465,7 @@ function updateBungalowAvailability() {
         const bungalowNo = parseInt(chk.value);
         const card = chk.closest('.bungalow-card');
         const statusBadge = card.querySelector('.bungalow-status');
-        const conflict = hasDates ? checkBookingCollision(excludeIds, bungalowNo, checkIn, checkOut, horario, extraHours) : null;
+        const conflict = hasDates ? checkBookingCollision(excludeIds, bungalowNo, checkIn, checkOut, horario, extraHours.after, extraHours.before) : null;
 
         if (conflict && !chk.checked) {
             card.classList.add('disabled');
@@ -1889,7 +1923,12 @@ async function saveBookingFromForm() {
     }
     const dniValue = formatClientDocument(clientDoc.tipo, clientDoc.numero);
 
-    const extraHours = parseInt(document.getElementById('bookingHorasExtras').value) || 0;
+    // extraHours: total de horas extra que se cobran (antes del ingreso + después de la salida)
+    const { before: earlyHours, after: lateHours, total: extraHours } = getFormExtraHours();
+    const maxEarlyHours = getBaseScheduleHours(horario).startHour;
+    if (earlyHours > maxEarlyHours) {
+        return showError(`⚠️ En este turno el ingreso se puede adelantar como máximo ${maxEarlyHours} horas. Si el cliente llega un día antes, cambia la fecha de ingreso.`);
+    }
 
     // En la nube: si las reservas aún no se pudieron descargar (p. ej. señal débil al abrir la página)
     // se intenta ahora; sin ellas no se puede revisar si el bungalow está libre.
@@ -1904,7 +1943,7 @@ async function saveBookingFromForm() {
     const excludeIds = targetRows.map(b => b.id);
     let conflictingBooking = null;
     for (const bNo of selectedBungalows) {
-        conflictingBooking = checkBookingCollision(excludeIds, bNo, checkIn, checkOut, horario, extraHours);
+        conflictingBooking = checkBookingCollision(excludeIds, bNo, checkIn, checkOut, horario, lateHours, earlyHours);
         if (conflictingBooking) break;
     }
     if (conflictingBooking) {
@@ -1953,6 +1992,7 @@ async function saveBookingFromForm() {
         torta: !!(document.getElementById('bookingTorta') && document.getElementById('bookingTorta').checked),
         cuatrimoto: !!(document.getElementById('bookingCuatrimoto') && document.getElementById('bookingCuatrimoto').checked),
         promo: getSelectedPromo(),
+        horasAntes: earlyHours,
         comment: document.getElementById('bookingComment').value
     });
     // Las filas editadas conservan su fecha de registro y, si son anteriores a cambios-229,
@@ -2148,7 +2188,8 @@ async function handleDeleteBooking() {
 }
 
 // Global helper to get the precise start and end datetimes for a booking, including extra hours
-function getBookingInterval(checkInStr, checkOutStr, horarioStr, extraHours = 0) {
+// (extraHours: después de la salida; earlyHours: antes del ingreso)
+function getBookingInterval(checkInStr, checkOutStr, horarioStr, extraHours = 0, earlyHours = 0) {
     let start, end;
     if (horarioStr === 'Full Day') {
         // Full Day: 9:00 AM to 6:00 PM on check-in day
@@ -2167,6 +2208,9 @@ function getBookingInterval(checkInStr, checkOutStr, horarioStr, extraHours = 0)
         end = new Date(checkOutStr + 'T12:00:00');
     }
 
+    if (earlyHours > 0) {
+        start.setHours(start.getHours() - earlyHours);
+    }
     if (extraHours > 0) {
         end.setHours(end.getHours() + extraHours);
     }
@@ -2178,9 +2222,9 @@ function getBookingInterval(checkInStr, checkOutStr, horarioStr, extraHours = 0)
 
 // Collision Check logic
 // excludeIds: ids de las filas que se están editando (no cuentan como choque). Puede ser null para reservas nuevas.
-function checkBookingCollision(excludeIds, bungalow, checkIn, checkOut, horario, extraHours = 0) {
+function checkBookingCollision(excludeIds, bungalow, checkIn, checkOut, horario, extraHours = 0, earlyHours = 0) {
     const excluded = (Array.isArray(excludeIds) ? excludeIds : (excludeIds ? [excludeIds] : [])).map(String);
-    const newInterval = getBookingInterval(checkIn, checkOut, horario, extraHours);
+    const newInterval = getBookingInterval(checkIn, checkOut, horario, extraHours, earlyHours);
 
     return bookings.find(b => {
         if (excluded.includes(String(b.id))) return false;
@@ -2204,7 +2248,8 @@ function getRecordInterval(b) {
     if (b.bloqueo_inicio && b.bloqueo_fin) {
         return { start: new Date(b.bloqueo_inicio), end: new Date(b.bloqueo_fin) };
     }
-    return getBookingInterval(b.fecha_ingreso, b.fecha_salida, b.horario, b.horas_extras || 0);
+    const hours = getRowExtraHours(b);
+    return getBookingInterval(b.fecha_ingreso, b.fecha_salida, b.horario, hours.after, hours.before);
 }
 
 // Solapamiento genérico: (inicioA < finB) && (finA > inicioB)
@@ -2442,7 +2487,8 @@ function initCalendar() {
             }
 
             // Horas de ingreso/salida (las horas extra se suman en cualquier turno)
-            const hours = getScheduleHours(b.horario, b.horas_extras);
+            const extra = getRowExtraHours(b);
+            const hours = getScheduleHours(b.horario, extra.after, false, extra.before);
             const startHour = hours.start;
             const endHour = hours.end;
 
@@ -2479,7 +2525,8 @@ function initCalendar() {
                 const isBlocked = b.estado_reserva === 'Bloqueado';
 
                 // Calcular horas de entrada y salida
-                const hours = getScheduleHours(b.horario, b.horas_extras);
+                const extra = getRowExtraHours(b);
+                const hours = getScheduleHours(b.horario, extra.after, false, extra.before);
                 const timeStr = `${hours.start} a ${hours.end}`;
                 let emoji = '☀️🌙';
                 if (b.horario === 'Full Day') emoji = '☀️';
@@ -2805,28 +2852,12 @@ function updateAvailabilityGrid() {
                         </div>`;
                     } else {
                         // Classify the day
-                        let startHour = '3:00 PM';
-                        let endHour = '12:00 PM';
-                        if (b.horario === 'Full Day') {
-                            startHour = '9:00 AM';
-                            endHour = '6:00 PM';
-                        } else if (b.horario === 'Horario Extendido') {
-                            startHour = '9:00 AM';
-                            endHour = '6:00 PM';
-                        }
-
-                        if (b.horario !== 'Full Day' && b.horario !== 'Horario Extendido' && b.horario !== '9am a 12pm' && (b.horas_extras || 0) > 0) {
-                            let hh = 12 + b.horas_extras;
-                            let daysOverflow = Math.floor(hh / 24);
-                            hh = hh % 24;
-                            let ampm = hh >= 12 ? 'PM' : 'AM';
-                            let displayHr = hh % 12;
-                            displayHr = displayHr ? displayHr : 12;
-                            endHour = `${displayHr}:00 ${ampm}`;
-                            if (daysOverflow > 0) {
-                                endHour += ` (+${daysOverflow}d)`;
-                            }
-                        }
+                        const extra = getRowExtraHours(b);
+                        const hours = getScheduleHours(b.horario, extra.after, false, extra.before);
+                        const startHour = hours.start;
+                        let endHour = hours.end;
+                        const daysOverflow = Math.floor((getBaseScheduleHours(b.horario).endHour + extra.after) / 24);
+                        if (daysOverflow > 0) endHour += ` (+${daysOverflow}d)`;
 
                         let statusText = '';
                         let statusEmoji = '';
@@ -3254,7 +3285,7 @@ function copyReservationDetails() {
     const paymentType = document.getElementById('bookingPaymentType').value;
     const source = document.getElementById('bookingSource').value;
 
-    const horasExtras = parseInt(document.getElementById('bookingHorasExtras').value) || 0;
+    const extraHours = getFormExtraHours();
     const clientDoc = document.getElementById('bookingDni') ? getClientDocumentInputs() : { tipo: 'DNI', numero: '' };
 
     const dateInObj = new Date(checkIn + 'T00:00:00');
@@ -3274,7 +3305,7 @@ function copyReservationDetails() {
     const formattedOut = `${weekdayOut} ${dayOut}/${monthOut}/${yearOut}`;
 
     // Horas de ingreso y salida de cualquier turno (incluye horas extra)
-    const scheduleHours = getScheduleHours(horario, horasExtras, true);
+    const scheduleHours = getScheduleHours(horario, extraHours.after, true, extraHours.before);
     const checkInTime = scheduleHours.start;
     const checkOutTime = scheduleHours.end;
 

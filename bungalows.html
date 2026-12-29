@@ -24,6 +24,7 @@
     <link rel="stylesheet" href="style.css?v=202612180928">
     <link rel="stylesheet" href="bungalows.css?v=202612180928">
     <script>
+        
         // Muestra los errores de JS en un aviso que no bloquea la pantalla (antes eran alert()).
         (function () {
             function showPageError(text) {
@@ -576,21 +577,29 @@
                     </div>
 
                     <!-- Extras: Hours and Cuatrimotos -->
-                    <div class="form-row" id="rowExtras">
-                        <div class="form-group">
-                            <label for="bookingHorasExtras">Horas Adicionales</label>
+                    <div class="form-row" id="rowExtras" style="align-items: flex-end;">
+                        <div class="form-group" style="flex: 1; min-width: 0;">
+                            <label for="bookingHorasAntes">Horas antes del ingreso</label>
                             <div class="input-wrapper">
-                                <i data-lucide="plus-circle"></i>
-                                <input type="number" id="bookingHorasExtras" min="0" value="0">
+                                <i data-lucide="log-in"></i>
+                                <input type="number" id="bookingHorasAntes" min="0" value="0" inputmode="numeric">
                             </div>
                         </div>
-                        <div class="form-group">
-                            <label for="bookingAdicionalHoras">Precio por Hora Extra (S/.)</label>
+                        <div class="form-group" style="flex: 1; min-width: 0;">
+                            <label for="bookingHorasExtras">Horas después de la salida</label>
                             <div class="input-wrapper">
-                                <i data-lucide="banknote"></i>
-                                <input type="number" id="bookingAdicionalHoras" min="0" value="0" step="any" disabled>
+                                <i data-lucide="log-out"></i>
+                                <input type="number" id="bookingHorasExtras" min="0" value="0" inputmode="numeric">
                             </div>
                         </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="bookingAdicionalHoras">Precio por Hora Extra (S/.)</label>
+                        <div class="input-wrapper">
+                            <i data-lucide="banknote"></i>
+                            <input type="number" id="bookingAdicionalHoras" min="0" value="0" step="any" disabled>
+                        </div>
+                        <small class="text-secondary" id="extraHoursHint"></small>
                     </div>
 
                     <!-- Servicios Especiales -->

@@ -706,3 +706,81 @@ test('al seleccionar días en el calendario la reserva ocupa exactamente esos d�
     select({ startStr: '2026-12-21', endStr: '2026-12-24', start: new Date(2026, 11, 21), end: new Date(2026, 11, 24) });
     assert.equal(h.el('bookingCheckOut').value, '2026-12-23');
 });
+
+test('un cliente puede ingresar 2 horas antes: se cobra, sale en el WhatsApp y se conserva al editar', async () => {
+    const h = withLocalRows([]);
+    fillNewBooking(h, { bungalows: [2] });
+    assert.equal(h.el('extraHoursHint').textContent, 'Ingresa 3:00 PM y sale 12:00 PM.');
+    h.change('bookingHorasAntes', '2');
+    assert.equal(h.el('extraHoursHint').textContent, 'Ingresa 1:00 PM y sale 12:00 PM.');
+    assert.equal(h.el('bookingAdicionalHoras').disabled, false);
+    h.change('bookingAdicionalHoras', '20');
+    assert.equal(h.el('bookingTotal').value, '200.00', 'S/. 160 + 2 horas de S/. 20');
+    h.el('bookingComment').value = 'Llega temprano';
+
+    h.api.copyReservationDetails();
+    assert.match(h.clipboard.text, /\*Fecha Ingreso:\* .* - 1:00 pm\n/);
+    assert.match(h.clipboard.text, /\*Fecha Salida:\* .* - 12:00 pm\n/);
+
+    await h.submit();
+    const [saved] = savedRows(h);
+    assert.equal(saved.fecha_ingreso, '2026-11-09');
+    assert.equal(saved.horas_extras, 2);
+    assert.equal(saved.notas, '⏰ INGRESO 2H ANTES - Llega temprano');
+    assert.equal(h.api.getExtraHoursAmount(saved), 40);
+
+    // Al editar vuelven las horas a su campo y se puede sumar también una hora a la salida
+    h.api.openBookingEditModal(h.api.bookings[0]);
+    assert.equal(Number(h.el('bookingHorasAntes').value), 2);
+    assert.equal(Number(h.el('bookingHorasExtras').value), 0);
+    assert.equal(h.el('bookingComment').value, 'Llega temprano');
+    assert.equal(h.api.isTotalManuallyEdited, false);
+    h.change('bookingHorasExtras', '1');
+    assert.equal(h.el('extraHoursHint').textContent, 'Ingresa 1:00 PM y sale 1:00 PM.');
+    assert.equal(h.el('bookingTotal').value, '220.00');
+    await h.submit();
+    assert.equal(savedRows(h)[0].horas_extras, 3);
+    assert.equal(savedRows(h)[0].notas, '⏰ INGRESO 2H ANTES - Llega temprano');
+
+    // Una reserva nueva empieza sin horas antes
+    h.api.openBookingModal('2026-11-20');
+    assert.equal(Number(h.el('bookingHorasAntes').value), 0);
+});
+
+test('el ingreso adelantado respeta al huésped que sale ese día y ocupa el bungalow desde más temprano', async () => {
+    // Sale el 9 a las 12:00 PM + 1 hora de limpieza: el bungalow queda libre a la 1:00 PM
+    const previous = row('p', 1, { nombre_cliente: 'Huésped Anterior', fecha_ingreso: '2026-11-08', fecha_salida: '2026-11-09' });
+    const h = withLocalRows([previous]);
+    fillNewBooking(h, { bungalows: [1] });
+    h.change('bookingHorasAntes', '3');
+    await h.submit();
+    assert.match(h.el('bookingError').innerHTML, /Huésped Anterior/);
+    assert.equal(savedRows(h).length, 1);
+
+    h.change('bookingHorasAntes', '2');
+    await h.submit();
+    assert.equal(savedRows(h).length, 2);
+
+    // Ya guardada, tampoco deja que el anterior se quede más horas encima del ingreso adelantado
+    h.api.openBookingEditModal(h.api.bookings.find(b => b.id === 'p'));
+    h.change('bookingHorasExtras', '1');
+    await h.submit();
+    assert.match(h.el('bookingError').innerHTML, /Cliente Nuevo/);
+});
+
+test('las horas extra de reservas anteriores siguen contando después de la salida', () => {
+    const h = withLocalRows([row('a', 1, { horas_extras: 2, adicional_horas: 20, monto_total: 200, notas: '🎂 - Cumple' })]);
+    h.api.openBookingEditModal(h.api.bookings[0]);
+    assert.equal(Number(h.el('bookingHorasAntes').value), 0);
+    assert.equal(Number(h.el('bookingHorasExtras').value), 2);
+    assert.equal(h.el('extraHoursHint').textContent, 'Ingresa 3:00 PM y sale 2:00 PM.');
+});
+
+test('no se puede adelantar el ingreso hasta el día anterior', async () => {
+    const h = withLocalRows([]);
+    fillNewBooking(h);
+    h.change('bookingHorasAntes', '16');
+    await h.submit();
+    assert.match(h.el('bookingError').innerHTML, /máximo 15 horas/);
+    assert.equal(h.api.bookings.length, 0);
+});

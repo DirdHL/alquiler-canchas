@@ -1,16 +1,19 @@
 -- =====================================================================
 -- ACADEMIA (natación, vóley y fútbol): tablas, permisos y funciones en Supabase
 -- =====================================================================
--- Cómo instalarlo (una sola vez; se puede volver a correr sin perder datos):
+-- Cómo instalarlo (se puede volver a correr sin perder datos):
+--
+-- Si ya lo tenías instalado y este archivo cambió: haz solo el paso 1, ANTES de publicar
+-- la página nueva.
 --
 -- 1. Supabase → SQL Editor → New query → pega TODO este archivo → Run.
 -- 2. Authentication → Users → Add user → Create new user.
 --    Pon el correo y una contraseña de cada persona y marca "Auto Confirm User".
 -- 3. Dale permiso a cada correo con el ejemplo del final de este archivo.
 --    Roles:
---      admin     → todo, también crear y cambiar horarios.
---      recepcion → registrar y editar alumnos, y pasar lista.
---      profesor  → pasar lista y ver alumnos y horarios.
+--      admin     → todo, también crear y cambiar horarios, y eliminar para siempre.
+--      recepcion → inscribir y cobrar (colecta), registrar y editar alumnos, y pasar lista.
+--      profesor  → pasar lista y ver alumnos y horarios. No ve la colecta.
 -- 4. Authentication → Sign In / Providers → apaga "Allow new users to sign up",
 --    para que nadie pueda crearse una cuenta por su cuenta.
 --
@@ -63,10 +66,10 @@ alter table public.academia_grupos add constraint academia_grupos_deporte_valido
 create table if not exists public.academia_alumnos (
     id uuid primary key default gen_random_uuid(),
     tipo_documento text not null default 'DNI',
-    documento text not null,
+    documento text,
     nombres text not null,
     apellidos text not null,
-    fecha_nacimiento date not null,
+    fecha_nacimiento date,
     -- Sin celular propio: casi todos son menores. El contacto va en academia_apoderados.
     salud text,
     notas text,
@@ -79,6 +82,15 @@ create table if not exists public.academia_alumnos (
     constraint academia_alumnos_documento_valido check (documento ~ '^[A-Z0-9]{6,12}$'),
     constraint academia_alumnos_nombre_valido check (length(trim(nombres)) > 0 and length(trim(apellidos)) > 0)
 );
+-- No todos dan su DNI ni su fecha de nacimiento: ahora los dos pueden quedar vacíos.
+-- Sin fecha se guarda la edad que dijeron y el día en que la dijeron, para que siga avanzando sola.
+alter table public.academia_alumnos alter column documento drop not null;
+alter table public.academia_alumnos alter column fecha_nacimiento drop not null;
+alter table public.academia_alumnos add column if not exists edad_anotada smallint;
+alter table public.academia_alumnos add column if not exists edad_anotada_el date;
+alter table public.academia_alumnos drop constraint if exists academia_alumnos_edad_valida;
+alter table public.academia_alumnos add constraint academia_alumnos_edad_valida
+    check (edad_anotada is null or (edad_anotada between 1 and 100 and edad_anotada_el is not null));
 
 -- Padres o apoderados de cada alumno (uno o varios).
 create table if not exists public.academia_apoderados (
@@ -130,6 +142,37 @@ create table if not exists public.academia_asistencias (
 );
 create index if not exists academia_asistencias_alumno on public.academia_asistencias (alumno_id);
 
+-- La colecta: una fila por cada cobro (recibo). Guarda también los nombres y el horario en texto,
+-- para que la plata siga cuadrando aunque después se elimine al alumno o el horario.
+create table if not exists public.academia_colecta (
+    id uuid primary key,
+    fecha date not null,
+    recibo text,
+    alumno_id uuid references public.academia_alumnos (id) on delete set null,
+    grupo_id uuid references public.academia_grupos (id) on delete set null,
+    alumno text not null,
+    apoderado text,
+    contacto text,
+    edad smallint,
+    curso text not null,
+    horario text not null,
+    meses text[] not null,
+    importe numeric(8, 2) not null,
+    forma_pago text not null,
+    asesor text,
+    promo text,
+    creado_en timestamptz not null default now(),
+    creado_por text,
+    actualizado_en timestamptz not null default now(),
+    actualizado_por text,
+    constraint academia_colecta_meses_validos check (cardinality(meses) between 1 and 12),
+    constraint academia_colecta_importe_valido check (importe >= 0),
+    constraint academia_colecta_forma_valida check (forma_pago in ('yape', 'efectivo'))
+);
+create index if not exists academia_colecta_fecha on public.academia_colecta (fecha);
+create index if not exists academia_colecta_alumno on public.academia_colecta (alumno_id);
+create index if not exists academia_colecta_grupo on public.academia_colecta (grupo_id);
+
 
 -- ---------- Quién es quién ----------
 
@@ -172,6 +215,10 @@ drop trigger if exists academia_clases_cambio on public.academia_clases;
 create trigger academia_clases_cambio before insert or update on public.academia_clases
     for each row execute function public.academia_marcar_cambio();
 
+drop trigger if exists academia_colecta_cambio on public.academia_colecta;
+create trigger academia_colecta_cambio before insert or update on public.academia_colecta
+    for each row execute function public.academia_marcar_cambio();
+
 
 -- ---------- Permisos (nada público) ----------
 
@@ -182,13 +229,14 @@ alter table public.academia_apoderados enable row level security;
 alter table public.academia_inscripciones enable row level security;
 alter table public.academia_clases enable row level security;
 alter table public.academia_asistencias enable row level security;
+alter table public.academia_colecta enable row level security;
 
 revoke all on public.academia_usuarios, public.academia_grupos, public.academia_alumnos, public.academia_apoderados,
-    public.academia_inscripciones, public.academia_clases, public.academia_asistencias from anon;
+    public.academia_inscripciones, public.academia_clases, public.academia_asistencias, public.academia_colecta from anon;
 revoke all on public.academia_usuarios from authenticated;
 grant select on public.academia_usuarios to authenticated;
 grant select, insert, update, delete on public.academia_grupos, public.academia_alumnos, public.academia_apoderados,
-    public.academia_inscripciones, public.academia_clases, public.academia_asistencias to authenticated;
+    public.academia_inscripciones, public.academia_clases, public.academia_asistencias, public.academia_colecta to authenticated;
 
 -- El personal activo ve los nombres de sus compañeros (para mostrar "Lista guardada por Ana").
 -- Alguien sin permiso solo ve su propia fila, para que la página le diga que no tiene acceso.
@@ -210,6 +258,22 @@ drop policy if exists ver on public.academia_clases;
 create policy ver on public.academia_clases for select to authenticated using ((select public.academia_rol()) is not null);
 drop policy if exists ver on public.academia_asistencias;
 create policy ver on public.academia_asistencias for select to authenticated using ((select public.academia_rol()) is not null);
+
+-- La colecta (plata y recibos) no la ven los profesores.
+drop policy if exists ver on public.academia_colecta;
+create policy ver on public.academia_colecta for select to authenticated using ((select public.academia_rol()) in ('admin', 'recepcion'));
+
+-- Eliminar para siempre: solo admin.
+drop policy if exists borrar on public.academia_grupos;
+create policy borrar on public.academia_grupos for delete to authenticated using ((select public.academia_rol()) = 'admin');
+drop policy if exists borrar on public.academia_alumnos;
+create policy borrar on public.academia_alumnos for delete to authenticated using ((select public.academia_rol()) = 'admin');
+drop policy if exists borrar on public.academia_inscripciones;
+create policy borrar on public.academia_inscripciones for delete to authenticated using ((select public.academia_rol()) = 'admin');
+drop policy if exists borrar on public.academia_clases;
+create policy borrar on public.academia_clases for delete to authenticated using ((select public.academia_rol()) = 'admin');
+drop policy if exists borrar on public.academia_colecta;
+create policy borrar on public.academia_colecta for delete to authenticated using ((select public.academia_rol()) = 'admin');
 
 -- Horarios: solo admin los crea o cambia.
 drop policy if exists crear on public.academia_grupos;
@@ -242,6 +306,13 @@ create policy crear on public.academia_inscripciones for insert to authenticated
     with check ((select public.academia_rol()) in ('admin', 'recepcion'));
 drop policy if exists cambiar on public.academia_inscripciones;
 create policy cambiar on public.academia_inscripciones for update to authenticated
+    using ((select public.academia_rol()) in ('admin', 'recepcion')) with check ((select public.academia_rol()) in ('admin', 'recepcion'));
+
+drop policy if exists crear on public.academia_colecta;
+create policy crear on public.academia_colecta for insert to authenticated
+    with check ((select public.academia_rol()) in ('admin', 'recepcion'));
+drop policy if exists cambiar on public.academia_colecta;
+create policy cambiar on public.academia_colecta for update to authenticated
     using ((select public.academia_rol()) in ('admin', 'recepcion')) with check ((select public.academia_rol()) in ('admin', 'recepcion'));
 
 -- Clases y asistencias: cualquier usuario activo puede pasar lista.
@@ -311,6 +382,25 @@ begin
 end;
 $$;
 
+-- Sin DNI, lo único que diferencia a una persona es su nombre: no se aceptan dos iguales sin DNI.
+create or replace function public.academia_revisar_nombre(p_nombres text, p_apellidos text, p_documento text)
+returns void
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+begin
+    if p_documento is null and exists (
+        select 1 from public.academia_alumnos a
+        where lower(trim(a.nombres)) = lower(trim(p_nombres))
+          and lower(trim(a.apellidos)) = lower(trim(p_apellidos))
+    ) then
+        raise exception 'Ya hay un alumno que se llama así. Si es otra persona, escribe su DNI para diferenciarlos.' using errcode = '23505';
+    end if;
+end;
+$$;
+
 -- Guarda un alumno con sus apoderados y sus horarios. p_id null = alumno nuevo.
 create or replace function public.academia_guardar_alumno(
     p_id uuid,
@@ -326,19 +416,25 @@ as $$
 declare
     v_id uuid := p_id;
     v_hoy date := (now() at time zone 'America/Lima')::date;
+    v_documento text := nullif(upper(trim(coalesce(p_alumno ->> 'documento', ''))), '');
+    v_nacimiento date := nullif(p_alumno ->> 'fecha_nacimiento', '')::date;
+    v_edad smallint := case when v_nacimiento is null then nullif(p_alumno ->> 'edad', '')::smallint end;
 begin
     if coalesce((select public.academia_rol()), '') not in ('admin', 'recepcion') then
         raise exception 'Tu usuario no puede registrar ni cambiar alumnos.' using errcode = '42501';
     end if;
 
     if v_id is null then
-        insert into public.academia_alumnos (tipo_documento, documento, nombres, apellidos, fecha_nacimiento, salud, notas)
+        perform public.academia_revisar_nombre(p_alumno ->> 'nombres', p_alumno ->> 'apellidos', v_documento);
+        insert into public.academia_alumnos (tipo_documento, documento, nombres, apellidos, fecha_nacimiento, edad_anotada, edad_anotada_el, salud, notas)
         values (
             p_alumno ->> 'tipo_documento',
-            upper(trim(p_alumno ->> 'documento')),
+            v_documento,
             trim(p_alumno ->> 'nombres'),
             trim(p_alumno ->> 'apellidos'),
-            (p_alumno ->> 'fecha_nacimiento')::date,
+            v_nacimiento,
+            v_edad,
+            case when v_edad is not null then v_hoy end,
             nullif(trim(coalesce(p_alumno ->> 'salud', '')), ''),
             nullif(trim(coalesce(p_alumno ->> 'notas', '')), '')
         )
@@ -346,10 +442,16 @@ begin
     else
         update public.academia_alumnos set
             tipo_documento = p_alumno ->> 'tipo_documento',
-            documento = upper(trim(p_alumno ->> 'documento')),
+            documento = v_documento,
             nombres = trim(p_alumno ->> 'nombres'),
             apellidos = trim(p_alumno ->> 'apellidos'),
-            fecha_nacimiento = (p_alumno ->> 'fecha_nacimiento')::date,
+            fecha_nacimiento = v_nacimiento,
+            edad_anotada = v_edad,
+            edad_anotada_el = case
+                when v_edad is null then null
+                when v_edad is not distinct from edad_anotada then edad_anotada_el
+                else v_hoy
+            end,
             salud = nullif(trim(coalesce(p_alumno ->> 'salud', '')), ''),
             notas = nullif(trim(coalesce(p_alumno ->> 'notas', '')), '')
         where id = v_id;
@@ -386,12 +488,280 @@ begin
 end;
 $$;
 
+-- Pone al alumno en un horario desde el primer mes inscrito. Si ya estaba, se queda con la fecha más antigua.
+create or replace function public.academia_poner_en_horario(p_alumno uuid, p_grupo uuid, p_desde date)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$
+    insert into public.academia_inscripciones as i (alumno_id, grupo_id, activo, desde)
+    values (p_alumno, p_grupo, true, p_desde)
+    on conflict (alumno_id, grupo_id) do update
+        set activo = true,
+            desde = case when i.activo then least(i.desde, excluded.desde) else excluded.desde end,
+            actualizado_en = now();
+$$;
+
+-- Revisa los meses inscritos ('2027-01', '2027-02', ...) y devuelve el primer día del primero.
+create or replace function public.academia_primer_mes(p_meses text[])
+returns date
+language plpgsql
+immutable
+set search_path = ''
+as $$
+begin
+    if coalesce(cardinality(p_meses), 0) = 0
+       or exists (select 1 from unnest(p_meses) as m where m is null or m !~ '^20[0-9]{2}-(0[1-9]|1[0-2])$') then
+        raise exception 'Elige el mes inscrito.' using errcode = '22023';
+    end if;
+    return ((select min(m) from unnest(p_meses) as m) || '-01')::date;
+end;
+$$;
+
+-- Inscripción en un solo paso (la colecta): registra el cobro y reparte los datos en
+-- alumno, apoderado y horario, para que ya salga en la lista del profesor.
+-- p_id lo pone el celular: si se corta la señal y se reintenta, no se cobra ni se registra dos veces.
+-- p_alumno_id null = alumno nuevo (usa p_alumno). p_grupo null = horario nuevo (usa p_grupo_nuevo, solo admin).
+create or replace function public.academia_inscribir(
+    p_id uuid,
+    p_alumno_id uuid,
+    p_alumno jsonb,
+    p_grupo uuid,
+    p_grupo_nuevo jsonb,
+    p_pago jsonb
+)
+returns public.academia_colecta
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+    v_fila public.academia_colecta;
+    v_alumno uuid := p_alumno_id;
+    v_grupo uuid := p_grupo;
+    v_dias smallint[];
+    v_documento text;
+    v_edad smallint;
+    v_meses text[] := array(select distinct m from jsonb_array_elements_text(p_pago -> 'meses') as m order by m);
+    v_desde date := public.academia_primer_mes(v_meses);
+begin
+    if coalesce((select public.academia_rol()), '') not in ('admin', 'recepcion') then
+        raise exception 'Tu usuario no puede inscribir alumnos.' using errcode = '42501';
+    end if;
+
+    select * into v_fila from public.academia_colecta where id = p_id;
+    if found then
+        return v_fila;
+    end if;
+
+    if v_grupo is null then
+        if (select public.academia_rol()) <> 'admin' then
+            raise exception 'Solo el administrador puede crear horarios.' using errcode = '42501';
+        end if;
+        v_dias := array(select d::smallint from jsonb_array_elements_text(p_grupo_nuevo -> 'dias') as d order by 1);
+        select g.id into v_grupo
+        from public.academia_grupos g
+        where g.activo
+          and g.deporte = p_grupo_nuevo ->> 'deporte'
+          and lower(trim(g.nombre)) = lower(trim(p_grupo_nuevo ->> 'nombre'))
+          and g.dias @> v_dias and g.dias <@ v_dias
+          and g.hora_inicio = (p_grupo_nuevo ->> 'hora_inicio')::time
+          and g.hora_fin = (p_grupo_nuevo ->> 'hora_fin')::time
+        limit 1;
+        if v_grupo is null then
+            insert into public.academia_grupos (deporte, nombre, dias, hora_inicio, hora_fin)
+            values (
+                p_grupo_nuevo ->> 'deporte',
+                trim(p_grupo_nuevo ->> 'nombre'),
+                v_dias,
+                (p_grupo_nuevo ->> 'hora_inicio')::time,
+                (p_grupo_nuevo ->> 'hora_fin')::time
+            )
+            returning id into v_grupo;
+        end if;
+    end if;
+
+    if v_alumno is null then
+        v_documento := nullif(upper(trim(coalesce(p_alumno ->> 'documento', ''))), '');
+        v_edad := nullif(p_alumno ->> 'edad', '')::smallint;
+        perform public.academia_revisar_nombre(p_alumno ->> 'nombres', p_alumno ->> 'apellidos', v_documento);
+        insert into public.academia_alumnos (documento, nombres, apellidos, edad_anotada, edad_anotada_el)
+        values (
+            v_documento,
+            trim(p_alumno ->> 'nombres'),
+            trim(p_alumno ->> 'apellidos'),
+            v_edad,
+            case when v_edad is not null then (now() at time zone 'America/Lima')::date end
+        )
+        returning id into v_alumno;
+        if nullif(trim(coalesce(p_alumno ->> 'apoderado', '')), '') is not null then
+            insert into public.academia_apoderados (alumno_id, nombre, celular)
+            values (v_alumno, trim(p_alumno ->> 'apoderado'), trim(p_alumno ->> 'contacto'));
+        end if;
+    else
+        -- Si estaba de baja y se vuelve a inscribir, regresa a las listas.
+        update public.academia_alumnos set activo = true where id = v_alumno and not activo;
+    end if;
+
+    perform public.academia_poner_en_horario(v_alumno, v_grupo, v_desde);
+
+    insert into public.academia_colecta (
+        id, fecha, recibo, alumno_id, grupo_id, alumno, apoderado, contacto, edad, curso, horario,
+        meses, importe, forma_pago, asesor, promo, creado_por
+    )
+    values (
+        p_id,
+        (p_pago ->> 'fecha')::date,
+        nullif(trim(coalesce(p_pago ->> 'recibo', '')), ''),
+        v_alumno,
+        v_grupo,
+        trim(p_pago ->> 'alumno'),
+        nullif(trim(coalesce(p_pago ->> 'apoderado', '')), ''),
+        nullif(trim(coalesce(p_pago ->> 'contacto', '')), ''),
+        nullif(p_pago ->> 'edad', '')::smallint,
+        p_pago ->> 'curso',
+        p_pago ->> 'horario',
+        v_meses,
+        (p_pago ->> 'importe')::numeric,
+        p_pago ->> 'forma_pago',
+        nullif(trim(coalesce(p_pago ->> 'asesor', '')), ''),
+        nullif(trim(coalesce(p_pago ->> 'promo', '')), ''),
+        lower(auth.jwt() ->> 'email')
+    )
+    returning * into v_fila;
+
+    return v_fila;
+end;
+$$;
+
+-- Corrige un cobro. Si se cambia el horario, el alumno pasa de la lista equivocada a la correcta.
+create or replace function public.academia_corregir_colecta(p_id uuid, p_grupo uuid, p_pago jsonb)
+returns public.academia_colecta
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+    v_antes public.academia_colecta;
+    v_fila public.academia_colecta;
+    v_meses text[] := array(select distinct m from jsonb_array_elements_text(p_pago -> 'meses') as m order by m);
+    v_desde date := public.academia_primer_mes(v_meses);
+begin
+    if coalesce((select public.academia_rol()), '') not in ('admin', 'recepcion') then
+        raise exception 'Tu usuario no puede cambiar la colecta.' using errcode = '42501';
+    end if;
+    select * into v_antes from public.academia_colecta where id = p_id for update;
+    if not found then
+        raise exception 'Ese recibo ya no existe. Actualiza los datos.' using errcode = 'P0002';
+    end if;
+
+    update public.academia_colecta set
+        fecha = (p_pago ->> 'fecha')::date,
+        recibo = nullif(trim(coalesce(p_pago ->> 'recibo', '')), ''),
+        meses = v_meses,
+        importe = (p_pago ->> 'importe')::numeric,
+        forma_pago = p_pago ->> 'forma_pago',
+        asesor = nullif(trim(coalesce(p_pago ->> 'asesor', '')), ''),
+        promo = nullif(trim(coalesce(p_pago ->> 'promo', '')), ''),
+        grupo_id = coalesce(p_grupo, grupo_id),
+        curso = case when p_grupo is not null and p_grupo is distinct from v_antes.grupo_id then p_pago ->> 'curso' else curso end,
+        horario = case when p_grupo is not null and p_grupo is distinct from v_antes.grupo_id then p_pago ->> 'horario' else horario end
+    where id = p_id
+    returning * into v_fila;
+
+    if v_fila.alumno_id is not null and v_fila.grupo_id is not null then
+        if v_fila.grupo_id is distinct from v_antes.grupo_id then
+            -- Sale del horario equivocado, salvo que tenga otro cobro en ese horario.
+            update public.academia_inscripciones i
+               set activo = false, actualizado_en = now()
+             where i.alumno_id = v_fila.alumno_id
+               and i.grupo_id = v_antes.grupo_id
+               and not exists (
+                   select 1 from public.academia_colecta c
+                   where c.alumno_id = i.alumno_id and c.grupo_id = i.grupo_id
+               );
+            perform public.academia_poner_en_horario(v_fila.alumno_id, v_fila.grupo_id, v_desde);
+        elsif v_antes.meses is distinct from v_meses then
+            -- Cambió el mes: se corrige desde cuándo sale en la lista, solo si esa fecha la puso este cobro.
+            update public.academia_inscripciones i
+               set desde = (
+                       select min(public.academia_primer_mes(c.meses)) from public.academia_colecta c
+                       where c.alumno_id = i.alumno_id and c.grupo_id = i.grupo_id
+                   ),
+                   actualizado_en = now()
+             where i.alumno_id = v_fila.alumno_id
+               and i.grupo_id = v_fila.grupo_id
+               and (i.desde = public.academia_primer_mes(v_antes.meses) or i.desde > v_desde);
+        end if;
+    end if;
+
+    return v_fila;
+end;
+$$;
+
+-- Elimina un alumno para siempre: sus datos, apoderados, horarios y asistencia.
+-- Sus cobros se quedan en la colecta con el nombre escrito, para que la plata cuadre.
+create or replace function public.academia_eliminar_alumno(p_id uuid)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+    if coalesce((select public.academia_rol()), '') <> 'admin' then
+        raise exception 'Solo el administrador puede eliminar alumnos.' using errcode = '42501';
+    end if;
+    update public.academia_colecta c
+       set alumno = trim(a.nombres) || ' ' || trim(a.apellidos),
+           apoderado = coalesce((select p.nombre from public.academia_apoderados p where p.alumno_id = a.id order by p.orden limit 1), c.apoderado),
+           contacto = coalesce((select p.celular from public.academia_apoderados p where p.alumno_id = a.id order by p.orden limit 1), c.contacto),
+           alumno_id = null
+      from public.academia_alumnos a
+     where a.id = p_id and c.alumno_id = a.id;
+    delete from public.academia_alumnos where id = p_id;
+end;
+$$;
+
+-- Elimina un horario para siempre, con todas sus listas de asistencia. Los alumnos no se borran.
+create or replace function public.academia_eliminar_grupo(p_id uuid)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+    if coalesce((select public.academia_rol()), '') <> 'admin' then
+        raise exception 'Solo el administrador puede eliminar horarios.' using errcode = '42501';
+    end if;
+    update public.academia_colecta set grupo_id = null where grupo_id = p_id;
+    delete from public.academia_clases where grupo_id = p_id;
+    delete from public.academia_inscripciones where grupo_id = p_id;
+    delete from public.academia_grupos where id = p_id;
+end;
+$$;
+
 revoke execute on function public.academia_rol() from public, anon;
 revoke execute on function public.academia_guardar_lista(uuid, date, text, text, jsonb) from public, anon;
 revoke execute on function public.academia_guardar_alumno(uuid, jsonb, jsonb, uuid[]) from public, anon;
 grant execute on function public.academia_rol() to authenticated;
 grant execute on function public.academia_guardar_lista(uuid, date, text, text, jsonb) to authenticated;
 grant execute on function public.academia_guardar_alumno(uuid, jsonb, jsonb, uuid[]) to authenticated;
+
+revoke execute on function public.academia_revisar_nombre(text, text, text) from public, anon;
+revoke execute on function public.academia_poner_en_horario(uuid, uuid, date) from public, anon;
+revoke execute on function public.academia_primer_mes(text[]) from public, anon;
+revoke execute on function public.academia_inscribir(uuid, uuid, jsonb, uuid, jsonb, jsonb) from public, anon;
+revoke execute on function public.academia_corregir_colecta(uuid, uuid, jsonb) from public, anon;
+revoke execute on function public.academia_eliminar_alumno(uuid) from public, anon;
+revoke execute on function public.academia_eliminar_grupo(uuid) from public, anon;
+grant execute on function public.academia_revisar_nombre(text, text, text) to authenticated;
+grant execute on function public.academia_poner_en_horario(uuid, uuid, date) to authenticated;
+grant execute on function public.academia_primer_mes(text[]) to authenticated;
+grant execute on function public.academia_inscribir(uuid, uuid, jsonb, uuid, jsonb, jsonb) to authenticated;
+grant execute on function public.academia_corregir_colecta(uuid, uuid, jsonb) to authenticated;
+grant execute on function public.academia_eliminar_alumno(uuid) to authenticated;
+grant execute on function public.academia_eliminar_grupo(uuid) to authenticated;
 
 notify pgrst, 'reload schema';
 
