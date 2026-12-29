@@ -519,6 +519,44 @@ begin
 end;
 $$;
 
+-- Horario escrito en el mismo formulario: si ya existe uno igual usa ese; si no, lo crea (solo admin).
+create or replace function public.academia_horario_nuevo(p_grupo_nuevo jsonb)
+returns uuid
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+    v_grupo uuid;
+    v_dias smallint[] := array(select d::smallint from jsonb_array_elements_text(p_grupo_nuevo -> 'dias') as d order by 1);
+begin
+    if coalesce((select public.academia_rol()), '') <> 'admin' then
+        raise exception 'Solo el administrador puede crear horarios.' using errcode = '42501';
+    end if;
+    select g.id into v_grupo
+    from public.academia_grupos g
+    where g.activo
+      and g.deporte = p_grupo_nuevo ->> 'deporte'
+      and lower(trim(g.nombre)) = lower(trim(p_grupo_nuevo ->> 'nombre'))
+      and g.dias @> v_dias and g.dias <@ v_dias
+      and g.hora_inicio = (p_grupo_nuevo ->> 'hora_inicio')::time
+      and g.hora_fin = (p_grupo_nuevo ->> 'hora_fin')::time
+    limit 1;
+    if v_grupo is null then
+        insert into public.academia_grupos (deporte, nombre, dias, hora_inicio, hora_fin)
+        values (
+            p_grupo_nuevo ->> 'deporte',
+            trim(p_grupo_nuevo ->> 'nombre'),
+            v_dias,
+            (p_grupo_nuevo ->> 'hora_inicio')::time,
+            (p_grupo_nuevo ->> 'hora_fin')::time
+        )
+        returning id into v_grupo;
+    end if;
+    return v_grupo;
+end;
+$$;
+
 -- Inscripción en un solo paso (la colecta): registra el cobro y reparte los datos en
 -- alumno, apoderado y horario, para que ya salga en la lista del profesor.
 -- p_id lo pone el celular: si se corta la señal y se reintenta, no se cobra ni se registra dos veces.
@@ -540,7 +578,6 @@ declare
     v_fila public.academia_colecta;
     v_alumno uuid := p_alumno_id;
     v_grupo uuid := p_grupo;
-    v_dias smallint[];
     v_documento text;
     v_edad smallint;
     v_meses text[] := array(select distinct m from jsonb_array_elements_text(p_pago -> 'meses') as m order by m);
@@ -556,30 +593,7 @@ begin
     end if;
 
     if v_grupo is null then
-        if (select public.academia_rol()) <> 'admin' then
-            raise exception 'Solo el administrador puede crear horarios.' using errcode = '42501';
-        end if;
-        v_dias := array(select d::smallint from jsonb_array_elements_text(p_grupo_nuevo -> 'dias') as d order by 1);
-        select g.id into v_grupo
-        from public.academia_grupos g
-        where g.activo
-          and g.deporte = p_grupo_nuevo ->> 'deporte'
-          and lower(trim(g.nombre)) = lower(trim(p_grupo_nuevo ->> 'nombre'))
-          and g.dias @> v_dias and g.dias <@ v_dias
-          and g.hora_inicio = (p_grupo_nuevo ->> 'hora_inicio')::time
-          and g.hora_fin = (p_grupo_nuevo ->> 'hora_fin')::time
-        limit 1;
-        if v_grupo is null then
-            insert into public.academia_grupos (deporte, nombre, dias, hora_inicio, hora_fin)
-            values (
-                p_grupo_nuevo ->> 'deporte',
-                trim(p_grupo_nuevo ->> 'nombre'),
-                v_dias,
-                (p_grupo_nuevo ->> 'hora_inicio')::time,
-                (p_grupo_nuevo ->> 'hora_fin')::time
-            )
-            returning id into v_grupo;
-        end if;
+        v_grupo := public.academia_horario_nuevo(p_grupo_nuevo);
     end if;
 
     if v_alumno is null then
@@ -632,6 +646,58 @@ begin
     returning * into v_fila;
 
     return v_fila;
+end;
+$$;
+
+-- El formulario único «Inscribir alumno»: guarda al alumno con todos sus datos y apoderados, lo pone en su
+-- horario desde el primer mes inscrito y, si ya pagó, registra el cobro. Todo o nada.
+-- p_pago null = todavía no pagó. Lo demás funciona igual que en academia_inscribir.
+create or replace function public.academia_registrar(
+    p_id uuid,
+    p_alumno_id uuid,
+    p_alumno jsonb,
+    p_apoderados jsonb,
+    p_grupo uuid,
+    p_grupo_nuevo jsonb,
+    p_meses text[],
+    p_pago jsonb
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+    v_cobro public.academia_colecta;
+    v_alumno uuid := p_alumno_id;
+    v_grupo uuid := p_grupo;
+    v_desde date := public.academia_primer_mes(p_meses);
+begin
+    if coalesce((select public.academia_rol()), '') not in ('admin', 'recepcion') then
+        raise exception 'Tu usuario no puede inscribir alumnos.' using errcode = '42501';
+    end if;
+
+    -- Reintento después de un corte de señal: ya estaba guardado.
+    select * into v_cobro from public.academia_colecta where id = p_id;
+    if found then
+        return jsonb_build_object('alumno_id', v_cobro.alumno_id, 'grupo_id', v_cobro.grupo_id, 'cobro', to_jsonb(v_cobro));
+    end if;
+
+    if v_alumno is null then
+        v_alumno := public.academia_guardar_alumno(null, p_alumno, p_apoderados, '{}'::uuid[]);
+    end if;
+    if v_grupo is null then
+        v_grupo := public.academia_horario_nuevo(p_grupo_nuevo);
+    end if;
+
+    if p_pago is not null then
+        v_cobro := public.academia_inscribir(p_id, v_alumno, null, v_grupo, null, p_pago);
+        return jsonb_build_object('alumno_id', v_alumno, 'grupo_id', v_grupo, 'cobro', to_jsonb(v_cobro));
+    end if;
+
+    update public.academia_alumnos set activo = true where id = v_alumno and not activo;
+    perform public.academia_poner_en_horario(v_alumno, v_grupo, v_desde);
+    return jsonb_build_object('alumno_id', v_alumno, 'grupo_id', v_grupo, 'cobro', null);
 end;
 $$;
 
@@ -751,6 +817,8 @@ grant execute on function public.academia_guardar_alumno(uuid, jsonb, jsonb, uui
 revoke execute on function public.academia_revisar_nombre(text, text, text) from public, anon;
 revoke execute on function public.academia_poner_en_horario(uuid, uuid, date) from public, anon;
 revoke execute on function public.academia_primer_mes(text[]) from public, anon;
+revoke execute on function public.academia_horario_nuevo(jsonb) from public, anon;
+revoke execute on function public.academia_registrar(uuid, uuid, jsonb, jsonb, uuid, jsonb, text[], jsonb) from public, anon;
 revoke execute on function public.academia_inscribir(uuid, uuid, jsonb, uuid, jsonb, jsonb) from public, anon;
 revoke execute on function public.academia_corregir_colecta(uuid, uuid, jsonb) from public, anon;
 revoke execute on function public.academia_eliminar_alumno(uuid) from public, anon;
@@ -758,6 +826,8 @@ revoke execute on function public.academia_eliminar_grupo(uuid) from public, ano
 grant execute on function public.academia_revisar_nombre(text, text, text) to authenticated;
 grant execute on function public.academia_poner_en_horario(uuid, uuid, date) to authenticated;
 grant execute on function public.academia_primer_mes(text[]) to authenticated;
+grant execute on function public.academia_horario_nuevo(jsonb) to authenticated;
+grant execute on function public.academia_registrar(uuid, uuid, jsonb, jsonb, uuid, jsonb, text[], jsonb) to authenticated;
 grant execute on function public.academia_inscribir(uuid, uuid, jsonb, uuid, jsonb, jsonb) to authenticated;
 grant execute on function public.academia_corregir_colecta(uuid, uuid, jsonb) to authenticated;
 grant execute on function public.academia_eliminar_alumno(uuid) to authenticated;

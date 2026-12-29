@@ -357,7 +357,7 @@
             if (errorDocumento) errores.push(errorDocumento);
             else if (documentosOcupados.includes(limpiarDocumento(datos.documento))) errores.push('Ese documento ya está registrado.');
         } else if (nombreRepetido) {
-            errores.push('Ya hay un alumno que se llama así. Si es otra persona, escribe su DNI para diferenciarlos.');
+            errores.push('Ya hay un alumno que se llama así. Elígelo en «¿Ya está registrado?» o, si es otra persona, escribe su DNI.');
         }
         const edad = edadEscrita(datos, hoy);
         if (!datos.fecha_nacimiento && !String(datos.edad ?? '').trim()) errores.push('Escribe la fecha de nacimiento o la edad.');
@@ -483,31 +483,22 @@
 
     // datos.alumnoId = alumno ya registrado: no se vuelven a pedir sus datos.
     // datos.grupoNuevo = horario que se crea en el mismo paso; si no, datos.grupoId.
+    // datos.sinPago = se inscribe pero todavía no paga.
     function validarInscripcion(datos, { hoy, alumnos = [], corrigiendo = false }) {
         const errores = [];
         if (!datos.alumnoId && !corrigiendo) {
-            if (!String(datos.nombres ?? '').trim()) errores.push('Escribe los nombres del alumno.');
-            if (!String(datos.apellidos ?? '').trim()) errores.push('Escribe los apellidos del alumno.');
-            const dni = limpiarDocumento(datos.documento);
-            const conEseDni = dni && alumnos.find(a => a.documento === dni);
-            if (dni && validarDocumento('DNI', dni)) errores.push(validarDocumento('DNI', dni));
-            else if (conEseDni) errores.push('Ese DNI ya es de ' + nombreCompleto(conEseDni) + '. Elígelo en «¿Ya está registrado?».');
-            else if (!dni && mismoNombre(alumnos, datos.nombres, datos.apellidos)) {
-                errores.push('Ya hay un alumno que se llama así. Elígelo en «¿Ya está registrado?» o, si es otra persona, escribe su DNI.');
-            }
-            const edad = leerEdad(datos.edad);
-            if (edad === null) errores.push(String(datos.edad ?? '').trim() ? 'La edad debe ser un número entre 1 y 100.' : 'Escribe la edad.');
-            const menor = edad !== null && edad < MAYORIA_DE_EDAD;
-            const conApoderado = String(datos.apoderado ?? '').trim();
-            const conContacto = String(datos.contacto ?? '').trim();
-            if (menor && !conApoderado) errores.push('Es menor de edad: escribe el nombre del apoderado.');
-            if ((menor || conApoderado || conContacto) && !celularValido(datos.contacto)) errores.push('El número de contacto debe tener 9 números y empezar con 9.');
+            errores.push(...validarAlumno(Object.assign({}, datos, { grupos: ['se revisa abajo'] }), {
+                hoy,
+                documentosOcupados: alumnos.map(a => a.documento).filter(Boolean),
+                nombreRepetido: Boolean(mismoNombre(alumnos, datos.nombres, datos.apellidos))
+            }));
         }
         if (datos.grupoNuevo) errores.push(...validarGrupo(datos.grupoNuevo));
         else if (!datos.grupoId && !corrigiendo) errores.push('Elige el curso y horario.');
+        if (!(datos.meses || []).length) errores.push('Elige el mes inscrito.');
+        if (datos.sinPago) return errores;
         if (!esFecha(datos.fecha)) errores.push('Escribe la fecha del recibo.');
         else if (datos.fecha > hoy) errores.push('La fecha del recibo no puede ser después de hoy.');
-        if (!(datos.meses || []).length) errores.push('Elige el mes inscrito.');
         if (leerImporte(datos.importe) === null) errores.push('Escribe el importe solo con números. Por ejemplo: 120 o 120.50.');
         if (!FORMAS_PAGO[datos.forma_pago]) errores.push('Elige la forma de pago: Yape o efectivo.');
         return errores;

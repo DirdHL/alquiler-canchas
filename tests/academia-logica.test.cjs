@@ -304,25 +304,26 @@ test('colecta: encontrar al que ya está registrado', () => {
 test('colecta: validar la inscripción', () => {
     const hoy = '2026-12-29';
     const buena = {
-        nombres: 'Lucía', apellidos: 'Vega', edad: '9', documento: '', apoderado: 'Rosa Vega', contacto: '912 345 678',
+        nombres: 'Lucía', apellidos: 'Vega', edad: '9', documento: '', tipo_documento: 'DNI', apoderados: [{ nombre: 'Rosa Vega', celular: '912 345 678' }],
         grupoId: 'g1', fecha: hoy, recibo: '', meses: ['2027-01'], importe: '120', forma_pago: 'yape'
     };
     const alumnos = [{ ...ANA, documento: '71234567' }];
     assert.deepEqual(L.validarInscripcion(buena, { hoy, alumnos }), []);
-    assert.deepEqual(L.validarInscripcion({ ...buena, apoderado: '', contacto: '' }, { hoy }), [
-        'Es menor de edad: escribe el nombre del apoderado.', 'El número de contacto debe tener 9 números y empezar con 9.'
-    ]);
-    assert.deepEqual(L.validarInscripcion({ ...buena, edad: '30', apoderado: '', contacto: '' }, { hoy }), [], 'adulto: sin apoderado');
+    assert.deepEqual(L.validarInscripcion({ ...buena, apoderados: [{ nombre: '', celular: '' }] }, { hoy }), ['Es menor de edad: registra al menos un apoderado.']);
+    assert.deepEqual(L.validarInscripcion({ ...buena, tipo_documento: 'CE', documento: '123' }, { hoy }), ['El carné de extranjería debe tener entre 8 y 12 letras o números.']);
+    assert.deepEqual(L.validarInscripcion({ ...buena, edad: '30', apoderados: [] }, { hoy }), [], 'adulto: sin apoderado');
     assert.match(L.validarInscripcion({ ...buena, nombres: 'ana lucia', apellidos: 'perez soto' }, { hoy, alumnos })[0], /Ya hay un alumno/);
     assert.deepEqual(L.validarInscripcion({ ...buena, nombres: 'ana lucia', apellidos: 'perez soto', documento: '70000001' }, { hoy, alumnos }), []);
-    assert.match(L.validarInscripcion({ ...buena, documento: '71234567' }, { hoy, alumnos })[0], /ya es de Ana Lucía/);
+    assert.match(L.validarInscripcion({ ...buena, documento: '71234567' }, { hoy, alumnos })[0], /documento ya está registrado/);
 
     const pago = { alumnoId: 'a1', grupoId: 'g1', fecha: hoy, meses: ['2027-01'], importe: '120', forma_pago: 'efectivo' };
     assert.deepEqual(L.validarInscripcion(pago, { hoy, alumnos }), [], 'si ya está registrado solo se pide el pago');
     assert.deepEqual(L.validarInscripcion({ ...pago, grupoId: '', fecha: '2026-12-30', meses: [], importe: '', forma_pago: '' }, { hoy }), [
-        'Elige el curso y horario.', 'La fecha del recibo no puede ser después de hoy.', 'Elige el mes inscrito.',
+        'Elige el curso y horario.', 'Elige el mes inscrito.', 'La fecha del recibo no puede ser después de hoy.',
         'Escribe el importe solo con números. Por ejemplo: 120 o 120.50.', 'Elige la forma de pago: Yape o efectivo.'
     ]);
+    assert.deepEqual(L.validarInscripcion({ ...buena, sinPago: true, importe: '', forma_pago: '', fecha: '' }, { hoy }), [], 'todavía no pagó: no se pide el recibo');
+    assert.deepEqual(L.validarInscripcion({ ...buena, sinPago: true, meses: [] }, { hoy }), ['Elige el mes inscrito.']);
     assert.deepEqual(L.validarInscripcion({ ...pago, grupoId: '', grupoNuevo: { deporte: 'voley', nombre: '', dias: [1], hora_inicio: '09:00', hora_fin: '10:00' } }, { hoy }),
         ['Escribe el nombre del grupo.']);
 });

@@ -17,7 +17,6 @@
     const CLAVE_KEY = 'academia_supabase_key';
     const CLAVE_SESION = 'academia-sesion';
     const PREFIJO_LISTA = 'academia_lista_';
-    const BORRADOR_ALUMNO = 'academia_borrador_alumno';
     const BORRADOR_COLECTA = 'academia_borrador_colecta';
     const DIAS_BORRADOR = 14;
     const TIEMPO_MAXIMO = 25000;
@@ -103,6 +102,7 @@
         reciente: null,
         repetir: null,
         eliminar: null,
+        hashAnterior: '',
         ultimoGrupoMes: '',
         mesFicha: null,
         pasar: null,
@@ -561,48 +561,17 @@
 
     function limpiarBorradoresViejos() {
         try {
+            localStorage.removeItem('academia_borrador_alumno'); // del formulario anterior, que ya no existe
             const limite = Date.now() - DIAS_BORRADOR * 86400000;
             const claves = [];
             for (let i = 0; i < localStorage.length; i++) claves.push(localStorage.key(i));
             claves.forEach(clave => {
-                if (!clave || !(clave.startsWith(PREFIJO_LISTA) || clave === BORRADOR_ALUMNO || clave === BORRADOR_COLECTA)) return;
+                if (!clave || !(clave.startsWith(PREFIJO_LISTA) || clave === BORRADOR_COLECTA)) return;
                 let datos = null;
                 try { datos = JSON.parse(localStorage.getItem(clave)); } catch (error) { datos = null; }
                 if (!datos || !datos.en || datos.en < limite) localStorage.removeItem(clave);
             });
         } catch (error) { /* nada */ }
-    }
-
-    let temporizadorBorrador = null;
-    function guardarBorradorAlumno() {
-        const f = est.form;
-        if (!f || f.tipo !== 'alumno' || f.id) return;
-        clearTimeout(temporizadorBorrador);
-        temporizadorBorrador = setTimeout(() => {
-            const d = f.datos;
-            const vacio = !['nombres', 'apellidos', 'documento', 'fecha_nacimiento', 'salud', 'notas'].some(c => String(d[c] || '').trim())
-                && !f.apoderados.some(ap => [ap.nombre, ap.documento, ap.celular].some(v => String(v || '').trim()))
-                && !f.grupos.length;
-            try {
-                if (vacio) localStorage.removeItem(BORRADOR_ALUMNO);
-                else localStorage.setItem(BORRADOR_ALUMNO, JSON.stringify({ datos: d, apoderados: f.apoderados, grupos: f.grupos, en: Date.now() }));
-            } catch (error) { /* nada */ }
-        }, 400);
-    }
-
-    function leerBorradorAlumno() {
-        try {
-            const datos = JSON.parse(localStorage.getItem(BORRADOR_ALUMNO) || 'null');
-            if (!datos || !datos.datos || !Array.isArray(datos.apoderados)) return null;
-            return datos;
-        } catch (error) {
-            return null;
-        }
-    }
-
-    function borrarBorradorAlumno() {
-        clearTimeout(temporizadorBorrador);
-        try { localStorage.removeItem(BORRADOR_ALUMNO); } catch (error) { /* nada */ }
     }
 
     let temporizadorColecta = null;
@@ -614,20 +583,20 @@
             const escrito = colectaEscrita(f);
             try {
                 if (!escrito) localStorage.removeItem(BORRADOR_COLECTA);
-                else localStorage.setItem(BORRADOR_COLECTA, JSON.stringify({ clave: f.clave, cobroId: f.cobroId, alumnoId: f.alumnoId, crear: f.crear, deporte: f.deporte, datos: f.datos, nuevo: f.nuevo, meses: f.meses, reciboSugerido: f.reciboSugerido, en: Date.now() }));
+                else localStorage.setItem(BORRADOR_COLECTA, JSON.stringify({ clave: f.clave, cobroId: f.cobroId, alumnoId: f.alumnoId, crear: f.crear, deporte: f.deporte, datos: f.datos, nuevo: f.nuevo, meses: f.meses, apoderados: f.apoderados, conPago: f.conPago, reciboSugerido: f.reciboSugerido, en: Date.now() }));
             } catch (error) { /* nada */ }
         }, 400);
     }
 
     function colectaEscrita(f) {
         if (f.datos.recibo.trim() && f.datos.recibo.trim() !== f.reciboSugerido) return true;
-        return ['nombres', 'apellidos', 'documento', 'importe', 'edad'].some(c => String(f.datos[c] || '').trim());
+        return ['nombres', 'apellidos', 'documento', 'importe', 'edad', 'salud', 'notas'].some(c => String(f.datos[c] || '').trim());
     }
 
     function leerBorradorColecta() {
         try {
             const datos = JSON.parse(localStorage.getItem(BORRADOR_COLECTA) || 'null');
-            return datos && datos.datos && datos.nuevo && datos.cobroId ? datos : null;
+            return datos && datos.datos && datos.nuevo && datos.cobroId && Array.isArray(datos.apoderados) && datos.apoderados.length ? datos : null;
         } catch (error) {
             return null;
         }
@@ -697,7 +666,7 @@
             case 'mes': v = vistaMes(partes[0], partes[1]); break;
             case 'alumnos': v = vistaAlumnos(); break;
             case 'alumno': v = vistaFicha(partes[0]); break;
-            case 'nuevo': v = vistaFormAlumno(null, partes[0]); break;
+            case 'nuevo': v = vistaInscribir(partes[0] ? 'horario' : '', partes[0]); break;
             case 'editar': v = vistaFormAlumno(partes[0]); break;
             case 'horarios': v = vistaHorarios(); break;
             case 'horario': v = vistaGrupo(partes[0]); break;
@@ -981,7 +950,7 @@
 
         if (!alumnos.length) {
             return envolver('<div class="vacio"><p>' + (alumnosDelGrupo(grupo.id).length ? 'Los alumnos de este grupo empiezan más adelante.' : 'Este grupo todavía no tiene alumnos.') + '</p>'
-                + (puedeAlumnos() ? '<a class="boton boton-primario" href="#nuevo/' + grupo.id + '">' + icono('user-plus') + 'Inscribir alumno</a>' : '') + '</div>'
+                + (puedeAlumnos() ? '<a class="boton boton-primario" href="#inscribir/horario/' + grupo.id + '">' + icono('user-plus') + 'Inscribir alumno</a>' : '') + '</div>'
                 + '<button type="button" class="boton boton-texto" data-accion="suspender">¿No hubo clase? (feriado, lluvia…)</button>');
         }
 
@@ -1240,7 +1209,7 @@
     // ---------- Alumnos ----------
 
     function vistaAlumnos() {
-        const acciones = (puedeAlumnos() ? '<a class="boton boton-primario boton-chico" href="#nuevo">' + icono('user-plus') + 'Nuevo</a>' : '') + botonActualizar();
+        const acciones = (puedeAlumnos() ? '<a class="boton boton-primario boton-chico" href="#inscribir">' + icono('user-plus') + 'Inscribir</a>' : '') + botonActualizar();
         const extra = '<div class="buscador">' + icono('search') + '<label class="sr" for="buscar">Buscar por nombre o documento</label>'
             + '<input id="buscar" type="search" data-campo="busqueda" placeholder="Buscar por nombre o DNI" autocomplete="off" value="' + esc(est.busqueda) + '"></div>'
             + selectorDeporte('alumnos', est.deporte.alumnos, true)
@@ -1256,7 +1225,7 @@
         if (!est.alumnos.length) {
             return '<div class="vacio">' + icono('users', 'icono-grande') + '<p><strong>Todavía no hay alumnos.</strong></p>'
                 + (puedeAlumnos()
-                    ? (est.grupos.some(g => g.activo) ? '<a class="boton boton-primario" href="#nuevo">' + icono('user-plus') + 'Registrar el primer alumno</a>' : '<p>Primero hay que crear los horarios.</p>')
+                    ? (est.grupos.some(g => g.activo) || puedeHorarios() ? '<a class="boton boton-primario" href="#inscribir">' + icono('user-plus') + 'Inscribir al primer alumno</a>' : '<p>Primero hay que crear los horarios.</p>')
                     : '') + '</div>';
         }
         const faltas = faltasDelMes(mesDe(hoy()));
@@ -1321,7 +1290,7 @@
         const grupos = gruposDelAlumno(a);
         const apoderados = (a.apoderados || []).slice().sort((x, y) => x.orden - y.orden);
         const dato = (etiqueta, valor) => '<div class="dato"><dt>' + esc(etiqueta) + '</dt><dd>' + esc(valor) + '</dd></div>';
-        let cuerpo = a.activo ? '' : '<div class="nota-caja nota-gris">' + icono('user-x') + '<span>Dado de baja: no sale en las listas.</span></div>';
+        let cuerpo = tarjetaReciente(a) + (a.activo ? '' : '<div class="nota-caja nota-gris">' + icono('user-x') + '<span>Dado de baja: no sale en las listas.</span></div>');
         cuerpo += '<section class="tarjeta"><h2 class="subtitulo">Datos</h2><dl class="datos">'
             + dato('Edad', edad !== null ? plural(edad, 'año', 'años') + (edad < L.MAYORIA_DE_EDAD ? ' (menor)' : '') : '—')
             + dato('Nacimiento', L.fechaCorta(a.fecha_nacimiento) || 'Falta')
@@ -1401,38 +1370,23 @@
 
     function apoderadoVacio() { return { nombre: '', parentesco: '', documento: '', celular: '' }; }
 
-    function iniciarFormAlumno(id, grupoPre, ruta) {
-        const a = id ? alumnoPorId(id) : null;
-        if (a) {
-            est.form = {
-                tipo: 'alumno', ruta, id: a.id,
-                datos: {
-                    nombres: a.nombres, apellidos: a.apellidos, tipo_documento: a.tipo_documento, documento: a.documento || '',
-                    fecha_nacimiento: a.fecha_nacimiento || '', edad: a.fecha_nacimiento ? '' : String(L.edadDe(a, hoy()) || ''), salud: a.salud || '', notas: a.notas || ''
-                },
-                apoderados: (a.apoderados || []).slice().sort((x, y) => x.orden - y.orden)
-                    .map(ap => ({ nombre: ap.nombre, parentesco: ap.parentesco || '', documento: ap.documento || '', celular: ap.celular })),
-                grupos: inscripcionesActivas(a).map(i => i.grupo_id),
-                errores: [], guardando: false, recuperado: false
-            };
-            if (!est.form.apoderados.length) est.form.apoderados.push(apoderadoVacio());
-            return;
-        }
-        const nuevo = {
-            tipo: 'alumno', ruta, id: null,
-            datos: { nombres: '', apellidos: '', tipo_documento: 'DNI', documento: '', fecha_nacimiento: '', edad: '', salud: '', notas: '' },
-            apoderados: [apoderadoVacio()], grupos: [], errores: [], guardando: false, recuperado: false
+    function copiarApoderados(alumno) {
+        return (alumno.apoderados || []).slice().sort((x, y) => x.orden - y.orden)
+            .map(ap => ({ nombre: ap.nombre, parentesco: ap.parentesco || '', documento: ap.documento || '', celular: ap.celular }));
+    }
+
+    function iniciarFormAlumno(a, ruta) {
+        est.form = {
+            tipo: 'alumno', ruta, id: a.id,
+            datos: {
+                nombres: a.nombres, apellidos: a.apellidos, tipo_documento: a.tipo_documento, documento: a.documento || '',
+                fecha_nacimiento: a.fecha_nacimiento || '', edad: a.fecha_nacimiento ? '' : String(L.edadDe(a, hoy()) || ''), salud: a.salud || '', notas: a.notas || ''
+            },
+            apoderados: copiarApoderados(a),
+            grupos: inscripcionesActivas(a).map(i => i.grupo_id),
+            errores: [], guardando: false
         };
-        const borrador = leerBorradorAlumno();
-        if (borrador) {
-            Object.assign(nuevo.datos, borrador.datos);
-            nuevo.apoderados = borrador.apoderados.length ? borrador.apoderados.map(ap => Object.assign(apoderadoVacio(), ap)) : [apoderadoVacio()];
-            nuevo.grupos = (borrador.grupos || []).filter(g => grupoPorId(g));
-            nuevo.recuperado = true;
-        } else if (grupoPre && grupoPorId(grupoPre)) {
-            nuevo.grupos = [grupoPre];
-        }
-        est.form = nuevo;
+        if (!est.form.apoderados.length) est.form.apoderados.push(apoderadoVacio());
     }
 
     function campo(nombre, etiqueta, valor, o) {
@@ -1486,26 +1440,42 @@
         return !d.fecha_nacimiento && L.leerEdad(d.edad) !== null ? 'Se guarda la edad de hoy y avanza sola cada año.' : L.textoEdad(d.fecha_nacimiento, hoy());
     }
 
-    function vistaFormAlumno(id, grupoPre) {
-        const volver = id ? { href: '#alumno/' + id, texto: 'Ficha' } : { href: '#alumnos', texto: 'Alumnos' };
+    function parentescoYDni(ap, i, etiquetaDni) {
+        return '<div class="campo-doble"><div class="campo"><label for="f-apoderado-parentesco-' + i + '">Parentesco</label>'
+            + '<select id="f-apoderado-parentesco-' + i + '" data-campo="apoderado.parentesco" data-indice="' + i + '">'
+            + opciones(L.PARENTESCOS.map(x => [x, x]), ap.parentesco, 'Elige') + '</select></div>'
+            + campo('apoderado.documento', etiquetaDni, ap.documento, { indice: i, inputmode: 'numeric', maxlength: 8 }) + '</div>';
+    }
+
+    function cajaApoderado(ap, i, total) {
+        return '<fieldset class="apoderado-form"><legend>' + (total > 1 ? 'Apoderado ' + (i + 1) : 'Apoderado') + '</legend>'
+            + campo('apoderado.nombre', 'Nombre completo', ap.nombre, { indice: i, autocapitalize: 'words', maxlength: 100 })
+            + parentescoYDni(ap, i, 'DNI (opcional)')
+            + campo('apoderado.celular', 'Celular', ap.celular, { indice: i, tipo: 'tel', inputmode: 'tel', maxlength: 15 })
+            + (total > 1 ? '<button type="button" class="boton boton-texto boton-chico" data-accion="quitar-apoderado" data-indice="' + i + '">' + icono('x') + 'Quitar</button>' : '')
+            + '</fieldset>';
+    }
+
+    function botonOtroApoderado(f) {
+        return f.apoderados.length < 4 ? '<button type="button" class="boton boton-secundario" data-accion="agregar-apoderado" data-foco="agregar-apoderado">' + icono('plus') + 'Agregar otro apoderado</button>' : '';
+    }
+
+    // Solo para corregir la ficha de alguien ya registrado. Los nuevos entran por «Inscribir alumno» (vistaInscribir).
+    function vistaFormAlumno(id) {
+        const volver = { href: '#alumno/' + id, texto: 'Ficha' };
         if (!puedeAlumnos()) return noEncontrado('Tu usuario no puede registrar ni cambiar alumnos.', volver);
-        if (id && !alumnoPorId(id)) return noEncontrado('No se encontró ese alumno.', volver);
+        if (!alumnoPorId(id)) return noEncontrado('No se encontró ese alumno.', volver);
         const ruta = location.hash;
-        if (!est.form || est.form.ruta !== ruta) iniciarFormAlumno(id, grupoPre, ruta);
+        if (!est.form || est.form.ruta !== ruta) iniciarFormAlumno(alumnoPorId(id), ruta);
         const f = est.form;
         const d = f.datos;
         const hoyISO = hoy();
         const esDni = d.tipo_documento === 'DNI';
         let cuerpo = '';
-        if (f.recuperado) {
-            cuerpo += '<div class="nota-caja nota-ambar">' + icono('info') + '<div>Recuperamos lo que estabas escribiendo antes. '
-                + '<button type="button" class="boton-enlace" data-accion="form-de-cero">Empezar de cero</button></div></div>';
-        }
         if (f.errores.length) {
             cuerpo += '<div class="errores" id="errores-form" role="alert" tabindex="-1"><strong>Revisa esto:</strong><ul>'
                 + f.errores.map(e => '<li>' + esc(e) + '</li>').join('') + '</ul></div>';
         }
-        if (!id) cuerpo += '<p class="texto-2">¿Ya pagó? <a href="#inscribir">Inscríbelo desde Colecta</a> y se guarda también su recibo.</p>';
         cuerpo += '<form data-form="alumno" class="formulario" novalidate>'
             + '<section class="tarjeta"><h2 class="subtitulo">Datos del alumno</h2>'
             + campo('datos.nombres', 'Nombres', d.nombres, { autocapitalize: 'words', maxlength: 80 })
@@ -1520,16 +1490,7 @@
             + campoArea('datos.salud', 'Salud (opcional)', d.salud, 'Alergias, asma u otra cosa que el profesor deba saber.')
             + '</section>'
             + '<section class="tarjeta"><h2 class="subtitulo">Padres o apoderados</h2><p class="aviso-campo" id="nota-apoderados">' + esc(notaApoderados()) + '</p>'
-            + f.apoderados.map((ap, i) => '<fieldset class="apoderado-form"><legend>' + (f.apoderados.length > 1 ? 'Apoderado ' + (i + 1) : 'Apoderado') + '</legend>'
-                + campo('apoderado.nombre', 'Nombre completo', ap.nombre, { indice: i, autocapitalize: 'words', maxlength: 100 })
-                + '<div class="campo-doble"><div class="campo"><label for="f-apoderado-parentesco-' + i + '">Parentesco</label>'
-                + '<select id="f-apoderado-parentesco-' + i + '" data-campo="apoderado.parentesco" data-indice="' + i + '">'
-                + opciones(L.PARENTESCOS.map(x => [x, x]), ap.parentesco, 'Elige') + '</select></div>'
-                + campo('apoderado.documento', 'DNI (opcional)', ap.documento, { indice: i, inputmode: 'numeric', maxlength: 8 }) + '</div>'
-                + campo('apoderado.celular', 'Celular', ap.celular, { indice: i, tipo: 'tel', inputmode: 'tel', maxlength: 15 })
-                + (f.apoderados.length > 1 ? '<button type="button" class="boton boton-texto boton-chico" data-accion="quitar-apoderado" data-indice="' + i + '">' + icono('x') + 'Quitar</button>' : '')
-                + '</fieldset>').join('')
-            + (f.apoderados.length < 4 ? '<button type="button" class="boton boton-secundario" data-accion="agregar-apoderado" data-foco="agregar-apoderado">' + icono('plus') + 'Agregar otro apoderado</button>' : '')
+            + f.apoderados.map((ap, i) => cajaApoderado(ap, i, f.apoderados.length)).join('') + botonOtroApoderado(f)
             + '</section>'
             + seccionHorariosForm(f)
             + '<section class="tarjeta">' + campoArea('datos.notas', 'Notas (opcional)', d.notas, '') + '</section>'
@@ -1537,9 +1498,9 @@
         const barra = '<div class="barra-accion"><div class="botones-fila">'
             + '<button type="button" class="boton boton-secundario" data-accion="cancelar-form" data-destino="' + esc(volver.href) + '">Cancelar</button>'
             + '<button type="button" class="boton boton-primario" data-accion="guardar-alumno" data-foco="guardar-alumno"' + (f.guardando ? ' disabled' : '') + '>'
-            + (f.guardando ? 'Guardando…' : 'Guardar alumno') + '</button></div></div>';
+            + (f.guardando ? 'Guardando…' : 'Guardar cambios') + '</button></div></div>';
         return {
-            html: cabecera(id ? 'Editar alumno' : 'Nuevo alumno', { volver }) + '<main class="contenido con-barra">' + cuerpo + '</main>' + barra,
+            html: cabecera('Editar alumno', { volver }) + '<main class="contenido con-barra">' + cuerpo + '</main>' + barra,
             sinNav: true,
             tab: 'alumnos'
         };
@@ -1574,67 +1535,64 @@
         return html + '</section>';
     }
 
+    // Lo escrito en el formulario, listo para mandar a la nube.
+    function fichaEscrita(d) {
+        const limpio = texto => String(texto || '').trim().replace(/\s+/g, ' ');
+        return {
+            tipo_documento: d.tipo_documento, documento: L.limpiarDocumento(d.documento),
+            nombres: limpio(d.nombres), apellidos: limpio(d.apellidos),
+            fecha_nacimiento: d.fecha_nacimiento, edad: d.fecha_nacimiento ? '' : String(L.leerEdad(d.edad)),
+            salud: d.salud.trim(), notas: d.notas.trim()
+        };
+    }
+
+    function apoderadosEscritos(apoderados) {
+        return apoderados.filter(ap => [ap.nombre, ap.documento, ap.celular].some(v => String(v || '').trim()))
+            .map(ap => ({ nombre: ap.nombre.trim().replace(/\s+/g, ' '), parentesco: ap.parentesco || '', documento: L.soloDigitos(ap.documento), celular: L.limpiarCelular(ap.celular) }));
+    }
+
+    // La misma ficha como la guarda la tabla, por si la señal no deja leerla de vuelta.
+    function fichaComoFila({ edad, ...ficha }) {
+        return Object.assign(ficha, { documento: ficha.documento || null, fecha_nacimiento: ficha.fecha_nacimiento || null, edad_anotada: edad ? Number(edad) : null, edad_anotada_el: edad ? hoy() : null });
+    }
+
     async function guardarAlumno() {
         const f = est.form;
         if (!f || f.tipo !== 'alumno' || f.guardando) return;
-        const hoyISO = hoy();
-        const d = f.datos;
         const ocupados = est.alumnos.filter(a => a.id !== f.id && a.documento).map(a => a.documento);
-        const nombreRepetido = !f.id && Boolean(L.mismoNombre(est.alumnos, d.nombres, d.apellidos));
-        const errores = L.validarAlumno(Object.assign({}, d, { apoderados: f.apoderados, grupos: f.grupos }), { hoy: hoyISO, documentosOcupados: ocupados, nombreRepetido });
+        const errores = L.validarAlumno(Object.assign({}, f.datos, { apoderados: f.apoderados, grupos: f.grupos }), { hoy: hoy(), documentosOcupados: ocupados });
         if (errores.length) {
             f.errores = errores;
             pintar();
             enfocarErrores();
             return;
         }
-        const apoderados = f.apoderados
-            .filter(ap => [ap.nombre, ap.documento, ap.celular].some(v => String(v || '').trim()))
-            .map(ap => ({ nombre: ap.nombre.trim().replace(/\s+/g, ' '), parentesco: ap.parentesco || '', documento: L.soloDigitos(ap.documento), celular: L.limpiarCelular(ap.celular) }));
-        const alumno = {
-            tipo_documento: d.tipo_documento,
-            documento: L.limpiarDocumento(d.documento),
-            nombres: d.nombres.trim().replace(/\s+/g, ' '),
-            apellidos: d.apellidos.trim().replace(/\s+/g, ' '),
-            fecha_nacimiento: d.fecha_nacimiento,
-            edad: d.fecha_nacimiento ? '' : String(L.leerEdad(d.edad)),
-            salud: d.salud.trim(),
-            notas: d.notas.trim()
-        };
+        const ficha = fichaEscrita(f.datos);
+        const apoderados = apoderadosEscritos(f.apoderados);
         f.errores = [];
         f.guardando = true;
         pintar();
         let respuesta;
         try {
-            respuesta = await conTiempo(est.sb.rpc('academia_guardar_alumno', { p_id: f.id, p_alumno: alumno, p_apoderados: apoderados, p_grupos: f.grupos }));
+            respuesta = await conTiempo(est.sb.rpc('academia_guardar_alumno', { p_id: f.id, p_alumno: ficha, p_apoderados: apoderados, p_grupos: f.grupos }));
         } catch (error) {
             respuesta = { error };
         }
-        let id = respuesta.data;
-        if (respuesta.error || !id) {
-            // Si la señal cortó la respuesta pero sí se guardó, el reintento choca con el mismo DNI o nombre: se reconoce y se sigue.
-            if (respuesta.error && respuesta.error.code === '23505' && !f.id) id = await yaSeHabiaGuardado(alumno);
-            if (!id) {
-                f.guardando = false;
-                f.errores = [mensajeError(respuesta.error || 'sin respuesta')];
-                if (est.form === f) {
-                    pintar();
-                    enfocarErrores();
-                }
-                return;
+        if (respuesta.error || !respuesta.data) {
+            f.guardando = false;
+            f.errores = [mensajeError(respuesta.error || 'sin respuesta')];
+            if (est.form === f) {
+                pintar();
+                enfocarErrores();
             }
+            return;
         }
-        const { edad, ...ficha } = alumno;
-        await refrescarAlumno(id, {
-            alumno: Object.assign(ficha, { documento: alumno.documento || null, fecha_nacimiento: alumno.fecha_nacimiento || null, edad_anotada: edad ? Number(edad) : null, edad_anotada_el: edad ? hoyISO : null }),
-            apoderados, grupos: f.grupos
-        });
-        if (!f.id) borrarBorradorAlumno();
+        await refrescarAlumno(f.id, { alumno: fichaComoFila(ficha), apoderados, grupos: f.grupos });
         f.guardando = false;
-        avisar(f.id ? 'Cambios guardados' : 'Alumno registrado');
+        avisar('Cambios guardados');
         if (est.form === f) {
             est.form = null;
-            location.hash = '#alumno/' + id;
+            location.hash = '#alumno/' + f.id;
         }
     }
 
@@ -1721,24 +1679,26 @@
             + '<div class="segmentado tres" role="group" aria-label="Forma de pago">' + formas.map(([valor, texto]) =>
                 '<button type="button" data-accion="forma-colecta" data-valor="' + valor + '" data-foco="forma-' + valor + '" aria-pressed="' + (est.formaColecta === valor) + '">' + texto + '</button>').join('') + '</div>';
         return {
-            html: cabecera('Colecta', { extra, acciones }) + '<main class="contenido">' + tarjetaReciente()
+            html: cabecera('Colecta', { extra, acciones }) + '<main class="contenido">'
                 + '<div id="resultado-colecta" class="botones-columna" data-mes="' + mes + '">' + colectaHTML(mes) + '</div></main>',
             tab: 'colecta'
         };
     }
 
-    function tarjetaReciente() {
-        const c = est.reciente && cobroPorId(est.reciente);
-        if (!c) return '';
-        const a = alumnoPorId(c.alumno_id);
-        const inscripcion = a && inscripcionesActivas(a).find(i => i.grupo_id === c.grupo_id);
+    // Arriba de la ficha, justo después de inscribir o registrar un pago.
+    function tarjetaReciente(a) {
+        const r = est.reciente;
+        if (!r || r.alumnoId !== a.id) return '';
+        const grupo = grupoPorId(r.grupoId);
+        const inscripcion = inscripcionesActivas(a).find(i => i.grupo_id === r.grupoId);
         const empezo = !inscripcion || L.yaEmpezo(inscripcion, mesDe(hoy()));
-        return '<section class="tarjeta tarjeta-exito" role="status">' + icono('check', 'icono-grande') + '<h2>Inscripción guardada</h2>'
-            + '<p><strong>' + esc(L.filaColecta(c, a).alumno) + '</strong><br>' + esc(c.curso) + ' · ' + esc(L.textoMeses(c.meses)) + '<br>'
-            + esc(L.importeBonito(c.importe)) + ' · ' + esc(L.FORMAS_PAGO[c.forma_pago]) + '</p>'
+        const c = r.cobro;
+        return '<section class="tarjeta tarjeta-exito" role="status">' + icono('check', 'icono-grande') + '<h2>' + (r.soloPago ? 'Pago guardado' : 'Inscripción guardada') + '</h2>'
+            + '<p>' + (grupo ? esc(L.textoCurso(grupo)) + ' · ' : '') + esc(L.textoMeses(r.meses)) + '<br>'
+            + (c ? '<strong>' + esc(L.importeBonito(c.importe)) + '</strong> · ' + esc(L.FORMAS_PAGO[c.forma_pago]) + (c.recibo ? ' · Recibo ' + esc(c.recibo) : '') : '<strong>Falta registrar su pago</strong>') + '</p>'
             + '<p class="texto-2">' + (empezo ? 'Ya sale en la lista de asistencia.' : 'Saldrá en la lista de asistencia desde ' + esc(L.nombreMes(mesDe(inscripcion.desde))) + '.') + '</p></section>'
             + '<div class="botones-columna"><a class="boton boton-primario" href="#inscribir/otro">' + icono('user-plus') + 'Inscribir a otro</a>'
-            + (a && (a.apoderados || []).length ? '<a class="boton boton-secundario" href="#inscribir/hermano/' + a.id + '">Inscribir a su hermano/a</a>' : '') + '</div>';
+            + ((a.apoderados || []).length ? '<a class="boton boton-secundario" href="#inscribir/hermano/' + a.id + '">Inscribir a su hermano/a</a>' : '') + '</div>';
     }
 
     function bloqueColectaNoLista(datos) {
@@ -1804,13 +1764,29 @@
         }
     }
 
+    // «Inscribir» está en varias pantallas: al cancelar se vuelve a la misma.
+    function volverDesde(modo, id) {
+        if (modo === 'alumno') return { href: '#alumno/' + id, texto: 'Ficha' };
+        const nombres = { colecta: 'Colecta', horario: 'Horario', pasar: 'Pasar lista' };
+        const vista = est.hashAnterior.replace(/^#\/?/, '').split('/')[0];
+        return nombres[vista] ? { href: est.hashAnterior, texto: nombres[vista] } : { href: '#alumnos', texto: 'Alumnos' };
+    }
+
+    function tieneMasDatos(f) {
+        const ap = f.apoderados[0] || {};
+        return f.apoderados.length > 1 || Boolean(ap.parentesco || ap.documento) || f.datos.tipo_documento !== 'DNI'
+            || ['fecha_nacimiento', 'salud', 'notas'].some(c => String(f.datos[c] || '').trim());
+    }
+
     function iniciarFormColecta(modo, id, ruta) {
         const primero = L.ordenarGrupos(est.grupos.filter(g => g.activo))[0];
         const f = {
-            tipo: 'colecta', ruta, id: null, cobroId: nuevoId(), alumnoId: null, crear: false,
+            tipo: 'colecta', ruta, id: null, cobroId: nuevoId(), alumnoId: null, crear: false, mas: false, conPago: true, soloPago: false,
             clave: modo && modo !== 'otro' ? modo + '|' + id : 'nuevo',
+            volver: volverDesde(modo, id),
             deporte: primero ? primero.deporte : 'natacion',
-            datos: { fecha: hoy(), recibo: '', nombres: '', apellidos: '', edad: '', documento: '', apoderado: '', contacto: '', grupoId: '', importe: '', forma_pago: '', asesor: '', promo: '' },
+            datos: { nombres: '', apellidos: '', tipo_documento: 'DNI', documento: '', fecha_nacimiento: '', edad: '', salud: '', notas: '', fecha: hoy(), recibo: '', grupoId: '', importe: '', forma_pago: '', asesor: '', promo: '' },
+            apoderados: [apoderadoVacio()],
             nuevo: { nombre: '', dias: [], hora_inicio: '', hora_fin: '' },
             meses: [], errores: [], guardando: false, recuperado: false, reciboSugerido: null
         };
@@ -1825,8 +1801,12 @@
             f.deporte = L.DEPORTES[borrador.deporte] ? borrador.deporte : f.deporte;
             f.crear = Boolean(borrador.crear) && puedeHorarios();
             f.meses = borrador.meses || [];
+            f.conPago = borrador.conPago !== false;
+            f.apoderados = borrador.apoderados.map(ap => Object.assign(apoderadoVacio(), ap));
+            f.mas = tieneMasDatos(f);
             f.alumnoId = alumnoPorId(borrador.alumnoId) ? borrador.alumnoId : null;
             if (!grupoPorId(f.datos.grupoId)) f.datos.grupoId = '';
+            f.soloPago = modo === 'alumno' && f.alumnoId === id;
             f.recuperado = true;
             return;
         }
@@ -1837,21 +1817,24 @@
             f.deporte = est.repetir.deporte;
         }
         const alumno = alumnoPorId(id);
-        if (modo === 'alumno' && alumno) ponerAlumnoEnForm(f, alumno);
+        if (modo === 'alumno' && alumno) {
+            ponerAlumnoEnForm(f, alumno);
+            f.soloPago = true;
+        }
+        if (modo === 'horario' && grupoPorId(id)) {
+            f.datos.grupoId = id;
+            f.deporte = grupoPorId(id).deporte;
+        }
         if (modo === 'hermano' && alumno) {
-            const apoderado = (alumno.apoderados || []).slice().sort((x, y) => x.orden - y.orden)[0];
             f.datos.apellidos = alumno.apellidos;
-            if (apoderado) {
-                f.datos.apoderado = apoderado.nombre;
-                f.datos.contacto = apoderado.celular;
-            }
+            if ((alumno.apoderados || []).length) f.apoderados = copiarApoderados(alumno);
         }
     }
 
     function iniciarFormRecibo(c, ruta) {
         const grupo = grupoPorId(c.grupo_id);
         est.form = {
-            tipo: 'colecta', ruta, id: c.id, cobroId: c.id, alumnoId: c.alumno_id, crear: false, clave: 'recibo',
+            tipo: 'colecta', ruta, id: c.id, cobroId: c.id, alumnoId: c.alumno_id, crear: false, conPago: true, soloPago: true, clave: 'recibo',
             deporte: grupo ? grupo.deporte : 'natacion',
             datos: {
                 fecha: c.fecha, recibo: c.recibo || '', grupoId: grupo ? grupo.id : '', importe: String(c.importe), forma_pago: c.forma_pago,
@@ -1863,17 +1846,16 @@
     }
 
     function vistaInscribir(modo, id) {
-        const deAlumno = modo === 'alumno' && alumnoPorId(id);
-        const volver = deAlumno ? { href: '#alumno/' + id, texto: 'Ficha' } : { href: '#colecta', texto: 'Colecta' };
         if (!puedeAlumnos()) return noEncontrado('Tu usuario no puede inscribir alumnos.', { href: '#asistencia', texto: 'Asistencia' });
         datosColecta();
         const ruta = location.hash;
         if (!est.form || est.form.ruta !== ruta) iniciarFormColecta(modo, id, ruta);
+        const volver = est.form.volver;
         const yaGuardado = !est.form.guardando && cobroPorId(est.form.cobroId);
         if (yaGuardado) {
             // La señal cortó la respuesta, pero el cobro sí llegó a la nube.
             return {
-                html: cabecera('Ya estaba guardado', { volver, sobretitulo: 'Colecta' }) + '<main class="contenido"><section class="tarjeta tarjeta-exito" role="status">' + icono('check', 'icono-grande')
+                html: cabecera('Ya estaba guardado', { volver }) + '<main class="contenido"><section class="tarjeta tarjeta-exito" role="status">' + icono('check', 'icono-grande')
                     + '<h2>Este cobro sí se guardó</h2><p><strong>' + esc(L.filaColecta(yaGuardado, alumnoPorId(yaGuardado.alumno_id)).alumno) + '</strong><br>' + esc(yaGuardado.curso) + ' · ' + esc(L.importeBonito(yaGuardado.importe)) + '</p>'
                     + '<p class="texto-2">Se cortó la señal, pero llegó a la nube. No lo registres otra vez.</p></section>'
                     + '<div class="botones-columna"><a class="boton boton-primario" href="#recibo/' + yaGuardado.id + '">Revisar el cobro</a>'
@@ -1882,7 +1864,7 @@
             };
         }
         sugerirRecibo(est.form);
-        return vistaFormColecta(est.form, deAlumno ? 'Registrar pago' : 'Inscribir alumno', volver, null);
+        return vistaFormColecta(est.form, est.form.soloPago ? 'Registrar pago' : 'Inscribir alumno', volver, null);
     }
 
     function vistaRecibo(id) {
@@ -1909,22 +1891,7 @@
                 + f.errores.map(e => '<li>' + esc(e) + '</li>').join('') + '</ul></div>';
         }
         cuerpo += '<form data-form="colecta" class="formulario" novalidate>'
-            + '<section class="tarjeta"><h2 class="subtitulo">Recibo</h2>'
-            + campo('datos.fecha', 'Fecha', d.fecha, { tipo: 'date', max: hoy() })
-            + campo('datos.recibo', 'N° de recibo', d.recibo, { maxlength: 30, ayuda: ayudaRecibo(f) })
-            + '<p class="aviso-campo aviso-ambar" id="aviso-recibo" aria-live="polite">' + esc(avisoRecibo()) + '</p></section>'
-            + seccionAlumnoColecta(f, cobro)
-            + seccionHorarioColecta(f, cobro)
-            + '<section class="tarjeta"><h2 class="subtitulo">Pago</h2>'
-            + '<fieldset class="campo"><legend>Mes inscrito</legend><div class="chips">' + L.mesesParaElegir(hoy(), f.meses).map(m =>
-                '<button type="button" class="chip" data-accion="colecta-mes" data-valor="' + m + '" data-foco="cmes-' + m + '" aria-pressed="' + f.meses.includes(m) + '">'
-                + esc(primeraMayuscula(L.nombreMes(m))) + '</button>').join('') + '</div><span class="aviso-campo">Si pagó varios meses, márcalos todos.</span></fieldset>'
-            + campo('datos.importe', 'Importe (S/)', d.importe, { inputmode: 'decimal', maxlength: 12 })
-            + '<fieldset class="campo"><legend>Forma de pago</legend><div class="segmentado" role="group" aria-label="Forma de pago">' + Object.entries(L.FORMAS_PAGO).map(([valor, texto]) =>
-                '<button type="button" data-accion="colecta-forma" data-valor="' + valor + '" data-foco="cforma-' + valor + '" aria-pressed="' + (d.forma_pago === valor) + '">' + texto + '</button>').join('') + '</div></fieldset>'
-            + campo('datos.asesor', 'Asesor de ventas (opcional)', d.asesor, { autocapitalize: 'words', maxlength: 60, lista: usadosEnColecta('asesor') })
-            + campo('datos.promo', 'Promo (opcional)', d.promo, { maxlength: 80, lista: usadosEnColecta('promo') })
-            + '</section></form>';
+            + seccionAlumnoColecta(f, cobro) + seccionHorarioColecta(f, cobro) + seccionPagoColecta(f) + '</form>';
         if (cobro) {
             cuerpo += '<p class="texto-2 chico">Lo registró ' + esc(nombreUsuario(cobro.creado_por)) + ' ' + esc(cuandoFue(cobro.creado_en)) + '. Último cambio: '
                 + esc(nombreUsuario(cobro.actualizado_por)) + ', ' + esc(cuandoFue(cobro.actualizado_en)) + '.</p>' + panelEliminar('cobro', cobro.id);
@@ -1933,7 +1900,45 @@
             + '<button type="button" class="boton boton-secundario" data-accion="cancelar-form" data-destino="' + esc(volver.href) + '">' + (cobro ? 'Volver' : 'Cancelar') + '</button>'
             + '<button type="button" class="boton boton-primario" data-accion="guardar-inscripcion" data-foco="guardar-inscripcion"' + (f.guardando ? ' disabled' : '') + '>'
             + (f.guardando ? 'Guardando…' : cobro ? 'Guardar cambios' : 'Guardar') + '</button></div></div>';
-        return { html: cabecera(titulo, { volver, sobretitulo: 'Colecta' }) + '<main class="contenido con-barra">' + cuerpo + '</main>' + barra, sinNav: true, tab: 'colecta' };
+        return { html: cabecera(titulo, { volver }) + '<main class="contenido con-barra">' + cuerpo + '</main>' + barra, sinNav: true, tab: 'colecta' };
+    }
+
+    function mesesColecta(f) {
+        return '<fieldset class="campo"><legend>Mes inscrito</legend><div class="chips">' + L.mesesParaElegir(hoy(), f.meses).map(m =>
+            '<button type="button" class="chip" data-accion="colecta-mes" data-valor="' + m + '" data-foco="cmes-' + m + '" aria-pressed="' + f.meses.includes(m) + '">'
+            + esc(primeraMayuscula(L.nombreMes(m))) + '</button>').join('') + '</div><span class="aviso-campo">Si son varios meses, márcalos todos.</span></fieldset>';
+    }
+
+    function seccionPagoColecta(f) {
+        const d = f.datos;
+        let html = '<section class="tarjeta"><h2 class="subtitulo">Pago</h2>';
+        if (!f.soloPago) {
+            html += '<div class="segmentado" role="group" aria-label="¿Ya pagó?">' + [['si', 'Ya pagó'], ['no', 'Todavía no']].map(([valor, texto]) =>
+                '<button type="button" data-accion="colecta-pago" data-valor="' + valor + '" data-foco="cpago-' + valor + '" aria-pressed="' + (f.conPago === (valor === 'si')) + '">' + texto + '</button>').join('') + '</div>';
+            if (!f.conPago) return html + '<p class="texto-2">Queda inscrito y en su lista. Cuando pague, entra a su ficha y toca «Registrar un pago».</p></section>';
+        }
+        return html + campo('datos.fecha', 'Fecha', d.fecha, { tipo: 'date', max: hoy() })
+            + campo('datos.recibo', 'N° de recibo', d.recibo, { maxlength: 30, ayuda: ayudaRecibo(f) })
+            + '<p class="aviso-campo aviso-ambar" id="aviso-recibo" aria-live="polite">' + esc(avisoRecibo()) + '</p>'
+            + campo('datos.importe', 'Importe (S/)', d.importe, { inputmode: 'decimal', maxlength: 12 })
+            + '<fieldset class="campo"><legend>Forma de pago</legend><div class="segmentado" role="group" aria-label="Forma de pago">' + Object.entries(L.FORMAS_PAGO).map(([valor, texto]) =>
+                '<button type="button" data-accion="colecta-forma" data-valor="' + valor + '" data-foco="cforma-' + valor + '" aria-pressed="' + (d.forma_pago === valor) + '">' + texto + '</button>').join('') + '</div></fieldset>'
+            + campo('datos.asesor', 'Asesor de ventas (opcional)', d.asesor, { autocapitalize: 'words', maxlength: 60, lista: usadosEnColecta('asesor') })
+            + campo('datos.promo', 'Promo (opcional)', d.promo, { maxlength: 80, lista: usadosEnColecta('promo') }) + '</section>';
+    }
+
+    // Lo que casi nunca se llena al inscribir va escondido, para que la hoja sea corta.
+    function masDatosColecta(f) {
+        const d = f.datos;
+        const boton = '<button type="button" class="boton boton-secundario" data-accion="colecta-mas" data-foco="colecta-mas" aria-expanded="' + f.mas + '">' + (f.mas ? 'Ocultar más datos' : icono('plus') + 'Más datos (opcional)') + '</button>';
+        if (!f.mas) return boton + '<span class="aviso-campo">Salud, fecha de nacimiento, otro apoderado, notas…</span>';
+        return boton + campoArea('datos.salud', 'Salud', d.salud, 'Alergias, asma u otra cosa que el profesor deba saber.')
+            + campo('datos.fecha_nacimiento', 'Fecha de nacimiento', d.fecha_nacimiento, { tipo: 'date', max: hoy(), ayuda: 'Si la pones, la edad se calcula sola.' })
+            + '<div class="campo"><label for="f-datos-tipo_documento">Tipo de documento del alumno</label><select id="f-datos-tipo_documento" data-campo="datos.tipo_documento">'
+            + opciones(Object.entries(L.TIPOS_DOCUMENTO), d.tipo_documento) + '</select></div>'
+            + parentescoYDni(f.apoderados[0], 0, 'DNI del apoderado')
+            + f.apoderados.slice(1).map((ap, i) => cajaApoderado(ap, i + 1, f.apoderados.length)).join('') + botonOtroApoderado(f)
+            + campoArea('datos.notas', 'Notas', d.notas, '');
     }
 
     function seccionAlumnoColecta(f, cobro) {
@@ -1949,21 +1954,22 @@
                 + (a && !a.activo && !cobro ? '<span class="nota tono-ambar">Está de baja: al guardar vuelve a las listas.</span>' : '')
                 + (a ? '' : '<span class="nota tono-ambar">Este alumno fue eliminado. El cobro se conserva.</span>')
                 + (cobro ? (a ? '<a class="boton boton-secundario boton-chico" href="#alumno/' + a.id + '">Ver o corregir su ficha</a>' : '')
-                    : '<button type="button" class="boton boton-secundario boton-chico" data-accion="quitar-alumno">Es otra persona</button>')
+                    : f.soloPago ? '' : '<button type="button" class="boton boton-secundario boton-chico" data-accion="quitar-alumno">Es otra persona</button>')
                 + '</section>';
         }
         return abrir + campo('datos.nombres', 'Nombres', d.nombres, { autocapitalize: 'words', maxlength: 80 })
             + campo('datos.apellidos', 'Apellidos', d.apellidos, { autocapitalize: 'words', maxlength: 80 })
             + '<div id="sugerencias" aria-live="polite">' + sugerenciasHTML() + '</div>'
             + '<div class="campo-doble">' + campo('datos.edad', 'Edad', d.edad, { inputmode: 'numeric', maxlength: 3 })
-            + campo('datos.documento', 'DNI (si lo tiene)', d.documento, { inputmode: 'numeric', maxlength: 8 }) + '</div>'
-            + campo('datos.apoderado', 'Apoderado', d.apoderado, { autocapitalize: 'words', maxlength: 100 })
-            + campo('datos.contacto', 'Número de contacto', d.contacto, { tipo: 'tel', inputmode: 'tel', maxlength: 15 })
-            + '<p class="aviso-campo" id="nota-contacto">' + esc(notaContacto()) + '</p></section>';
+            + (d.tipo_documento === 'DNI' ? campo('datos.documento', 'DNI (si lo tiene)', d.documento, { inputmode: 'numeric', maxlength: 8 })
+                : campo('datos.documento', 'N° de documento', d.documento, { maxlength: 12 })) + '</div>'
+            + campo('apoderado.nombre', 'Apoderado', f.apoderados[0].nombre, { indice: 0, autocapitalize: 'words', maxlength: 100 })
+            + campo('apoderado.celular', 'Número de contacto', f.apoderados[0].celular, { indice: 0, tipo: 'tel', inputmode: 'tel', maxlength: 15 })
+            + '<p class="aviso-campo" id="nota-contacto">' + esc(notaContacto()) + '</p>' + masDatosColecta(f) + '</section>';
     }
 
     function notaContacto() {
-        const edad = L.leerEdad(est.form.datos.edad);
+        const edad = L.edadEscrita(est.form.datos, hoy());
         return edad !== null && edad >= L.MAYORIA_DE_EDAD ? 'Es mayor de edad: el apoderado y el número son opcionales.' : 'Si es menor de edad, el apoderado y su número son obligatorios.';
     }
 
@@ -1985,9 +1991,10 @@
     function seccionHorarioColecta(f, cobro) {
         const d = f.datos;
         const abrir = '<section class="tarjeta"><h2 class="subtitulo">Curso y horario</h2>';
+        const cierre = mesesColecta(f) + '</section>';
         const alumno = f.alumnoId ? alumnoPorId(f.alumnoId) : null;
         // Si el alumno ya no existe, el horario queda como se escribió.
-        if (cobro && !alumno) return abrir + '<p>' + esc(cobro.curso) + '<br><span class="texto-2">' + esc(cobro.horario) + '</span></p></section>';
+        if (cobro && !alumno) return abrir + '<p>' + esc(cobro.curso) + '<br><span class="texto-2">' + esc(cobro.horario) + '</span></p>' + cierre;
         const visibles = L.ordenarGrupos(est.grupos.filter(g => g.deporte === f.deporte && (g.activo || g.id === d.grupoId)));
         let html = abrir + '<div class="segmentado' + (COLUMNAS[Object.keys(L.DEPORTES).length] || '') + '" role="group" aria-label="Deporte">' + Object.keys(L.DEPORTES).map(dep =>
             '<button type="button" class="seg-' + dep + '" data-accion="colecta-deporte" data-valor="' + dep + '" data-foco="cdep-' + dep + '" aria-pressed="' + (f.deporte === dep) + '">' + L.DEPORTES[dep] + '</button>').join('') + '</div>';
@@ -2019,7 +2026,7 @@
             html += '<p class="nota tono-ambar">También está en ' + esc(L.listaNombres(otros.map(L.textoCurso))) + '. Si se cambió de horario, quita el anterior en su ficha.</p>';
         }
         if (cobro) html += '<p class="aviso-campo">Si cambias el horario, el alumno pasa a esa lista.</p>';
-        return html + '</section>';
+        return html + cierre;
     }
 
     // Pone el recibo que sigue en cuanto se conoce la colecta. No toca lo que la persona ya escribió.
@@ -2070,9 +2077,14 @@
         if (!f || f.tipo !== 'colecta' || f.guardando) return;
         const d = f.datos;
         const grupoNuevo = f.crear ? Object.assign({ deporte: f.deporte }, f.nuevo) : null;
-        const errores = L.validarInscripcion(Object.assign({}, d, { alumnoId: f.alumnoId, meses: f.meses, grupoNuevo }), { hoy: hoy(), alumnos: est.alumnos, corrigiendo: Boolean(f.id) });
+        const esNuevo = !f.id && !f.alumnoId;
+        const apoderados = esNuevo ? f.apoderados.map(ap => Object.assign({}, ap)) : [];
+        // Un adulto puede dejar su propio número sin apoderado.
+        if (esNuevo && apoderados[0].celular.trim() && !apoderados[0].nombre.trim() && L.edadEscrita(d, hoy()) >= L.MAYORIA_DE_EDAD) apoderados[0].nombre = L.nombreCompleto(d);
+        const errores = L.validarInscripcion(Object.assign({}, d, { alumnoId: f.alumnoId, meses: f.meses, grupoNuevo, apoderados, sinPago: !f.conPago }), { hoy: hoy(), alumnos: est.alumnos, corrigiendo: Boolean(f.id) });
         if (errores.length) {
             f.errores = errores;
+            if (esNuevo && tieneMasDatos(f)) f.mas = true;
             pintar();
             enfocarErrores();
             return;
@@ -2085,20 +2097,17 @@
             asesor: limpio(d.asesor), promo: limpio(d.promo),
             curso: grupo ? L.textoCurso(grupo) : '', horario: grupo ? L.textoHorario(grupo) : ''
         };
-        let nuevo = null;
-        if (!f.id && existente) {
-            const fila = L.filaColecta({ fecha: d.fecha, meses: [] }, existente);
+        const ficha = esNuevo ? fichaEscrita(d) : null;
+        const contactos = apoderadosEscritos(apoderados);
+        if (!f.id) {
+            // El cobro guarda también los nombres escritos, por si después se elimina al alumno.
+            const fila = L.filaColecta({ fecha: d.fecha, meses: [] }, existente || Object.assign(fichaComoFila(ficha), { apoderados: contactos }));
             Object.assign(pago, { alumno: fila.alumno, apoderado: fila.apoderado, contacto: fila.contacto, edad: fila.edad ? String(fila.edad) : '' });
-        } else if (!f.id) {
-            nuevo = { nombres: limpio(d.nombres), apellidos: limpio(d.apellidos), edad: String(L.leerEdad(d.edad)), documento: L.limpiarDocumento(d.documento), apoderado: limpio(d.apoderado), contacto: L.limpiarCelular(d.contacto) };
-            // Un adulto puede dejar su propio número sin apoderado.
-            if (nuevo.contacto && !nuevo.apoderado) nuevo.apoderado = nuevo.nombres + ' ' + nuevo.apellidos;
-            Object.assign(pago, { alumno: nuevo.nombres + ' ' + nuevo.apellidos, apoderado: nuevo.apoderado, contacto: nuevo.contacto, edad: nuevo.edad });
         }
         f.errores = [];
         f.guardando = true;
         pintar();
-        const ganado = await reciboGanado(f);
+        const ganado = f.conPago ? await reciboGanado(f) : null;
         if (ganado) {
             const usado = f.reciboSugerido;
             f.reciboSugerido = L.siguienteRecibo(est.colecta && est.colecta.estado === 'listo' ? est.colecta.filas : [ganado]);
@@ -2116,14 +2125,26 @@
         try {
             respuesta = await conTiempo(f.id
                 ? est.sb.rpc('academia_corregir_colecta', { p_id: f.id, p_grupo: d.grupoId || null, p_pago: pago })
-                : est.sb.rpc('academia_inscribir', { p_id: f.cobroId, p_alumno_id: f.alumnoId, p_alumno: nuevo, p_grupo: f.crear ? null : d.grupoId, p_grupo_nuevo: grupoNuevo, p_pago: pago }));
+                : est.sb.rpc('academia_registrar', {
+                    p_id: f.cobroId, p_alumno_id: f.alumnoId, p_alumno: ficha, p_apoderados: contactos, p_grupo: f.crear ? null : d.grupoId, p_grupo_nuevo: grupoNuevo,
+                    p_meses: pago.meses, p_pago: f.conPago ? pago : null
+                }));
         } catch (error) {
             respuesta = { error };
         }
-        const fila = Array.isArray(respuesta.data) ? respuesta.data[0] : respuesta.data;
-        if (respuesta.error || !fila || !fila.id) {
+        const datos = Array.isArray(respuesta.data) ? respuesta.data[0] : respuesta.data;
+        const guardado = f.id ? datos && { alumno_id: datos.alumno_id, grupo_id: datos.grupo_id, cobro: datos } : datos;
+        if (respuesta.error || !guardado || !(f.id ? datos.id : guardado.alumno_id || guardado.cobro)) {
+            // Sin pago no hay recibo que reconocer: si el primer intento sí guardó al alumno, se busca por su DNI o nombre.
+            const id = esNuevo && respuesta.error && respuesta.error.code === '23505' ? await yaSeHabiaGuardado(ficha) : null;
             f.guardando = false;
-            f.errores = [mensajeError(respuesta.error || 'sin respuesta')];
+            if (id) {
+                await refrescarAlumno(id, null);
+                if (alumnoPorId(id)) f.alumnoId = id;
+                f.errores = ['El alumno ya había quedado registrado antes del corte de señal. Toca «Guardar» otra vez para terminar.'];
+            } else {
+                f.errores = [mensajeError(respuesta.error || 'sin respuesta')];
+            }
             if (respuesta.error && respuesta.error.code === '23503') cargarTodo({ silencioso: true });
             if (est.form === f) {
                 pintar();
@@ -2131,11 +2152,18 @@
             }
             return;
         }
-        if (!grupoPorId(fila.grupo_id) && grupoNuevo) {
-            est.grupos.push({ id: fila.grupo_id, deporte: f.deporte, nombre: limpio(f.nuevo.nombre), dias: f.nuevo.dias.slice().sort((a, b) => a - b), hora_inicio: f.nuevo.hora_inicio, hora_fin: f.nuevo.hora_fin, profesor: null, cupo: null, activo: true });
+        const cobro = guardado.cobro;
+        if (!grupoPorId(guardado.grupo_id) && grupoNuevo) {
+            est.grupos.push({ id: guardado.grupo_id, deporte: f.deporte, nombre: limpio(f.nuevo.nombre), dias: f.nuevo.dias.slice().sort((a, b) => a - b), hora_inicio: f.nuevo.hora_inicio, hora_fin: f.nuevo.hora_fin, profesor: null, cupo: null, activo: true });
         }
-        if (fila.alumno_id) await refrescarAlumno(fila.alumno_id, f.id ? null : datosLocalesInscripcion(nuevo, existente, fila));
-        ponerEnColecta(fila);
+        if (guardado.alumno_id) {
+            const enGrupos = existente ? inscripcionesActivas(existente).map(i => i.grupo_id).filter(g => g !== guardado.grupo_id) : [];
+            await refrescarAlumno(guardado.alumno_id, f.id ? null : {
+                alumno: existente ? { activo: true } : fichaComoFila(ficha), apoderados: existente ? existente.apoderados || [] : contactos,
+                grupos: enGrupos.concat(guardado.grupo_id), desde: pago.meses[0] + '-01'
+            });
+        }
+        if (cobro) ponerEnColecta(cobro);
         f.guardando = false;
         if (!f.id) {
             borrarBorradorColecta();
@@ -2143,33 +2171,22 @@
         }
         if (est.form !== f) return;
         est.form = null;
-        if (!f.id && !mismoCobro(fila, pago)) {
+        if (f.id) {
+            avisar('Cambios guardados');
+            location.hash = '#colecta/' + mesDe(cobro.fecha);
+        } else if (cobro && !mismoCobro(cobro, pago)) {
             // El primer intento sí se había guardado y después se cambió algo: se abre para revisarlo.
             avisar('Este cobro ya se había guardado antes con otros datos. Revísalo.', 'error');
-            location.hash = '#recibo/' + fila.id;
-            return;
+            location.hash = '#recibo/' + cobro.id;
+        } else {
+            est.reciente = { alumnoId: guardado.alumno_id, grupoId: guardado.grupo_id, meses: pago.meses, soloPago: f.soloPago, cobro };
+            location.hash = '#alumno/' + guardado.alumno_id;
         }
-        if (f.id) avisar('Cambios guardados');
-        else est.reciente = fila.id;
-        location.hash = '#colecta/' + mesDe(fila.fecha);
     }
 
     function mismoCobro(fila, pago) {
         return fila.fecha === pago.fecha && Number(fila.importe) === pago.importe && fila.forma_pago === pago.forma_pago && fila.alumno === pago.alumno && fila.curso === pago.curso
             && (fila.recibo || '') === pago.recibo && (fila.asesor || '') === pago.asesor && (fila.promo || '') === pago.promo && fila.meses.join() === pago.meses.join();
-    }
-
-    // Lo que se envió, por si se guardó pero la señal no dejó leerlo de vuelta.
-    function datosLocalesInscripcion(nuevo, existente, fila) {
-        const desde = fila.meses.slice().sort()[0] + '-01';
-        if (existente) {
-            const grupos = inscripcionesActivas(existente).map(i => i.grupo_id);
-            return { alumno: { activo: true }, apoderados: existente.apoderados || [], grupos: grupos.includes(fila.grupo_id) ? grupos : grupos.concat(fila.grupo_id), desde };
-        }
-        return {
-            alumno: { tipo_documento: 'DNI', documento: nuevo.documento || null, nombres: nuevo.nombres, apellidos: nuevo.apellidos, fecha_nacimiento: null, edad_anotada: Number(nuevo.edad), edad_anotada_el: hoy(), salud: null, notas: null },
-            apoderados: nuevo.apoderado ? [{ nombre: nuevo.apoderado, celular: nuevo.contacto }] : [], grupos: [fila.grupo_id], desde
-        };
     }
 
     async function descargarExcelColecta(mes) {
@@ -2399,7 +2416,7 @@
         cuerpo += '<div class="botones-columna">'
             + (g.activo && (g.dias || []).includes(L.diaSemana(hoyISO)) && (!alumnos.length || alumnosDeLista(g.id, mesDe(hoyISO)).length) ? '<a class="boton boton-primario" href="#pasar/' + g.id + '/' + hoyISO + '">' + icono('clipboard-check') + 'Pasar lista de hoy</a>' : '')
             + '<a class="boton boton-secundario" href="#mes/' + g.id + '/' + mesDe(hoyISO) + '">' + icono('table') + 'Lista del mes</a>'
-            + (puedeAlumnos() && g.activo ? '<a class="boton boton-secundario" href="#nuevo/' + g.id + '">' + icono('user-plus') + 'Inscribir alumno nuevo</a>' : '')
+            + (puedeAlumnos() && g.activo ? '<a class="boton boton-secundario" href="#inscribir/horario/' + g.id + '">' + icono('user-plus') + 'Inscribir alumno</a>' : '')
             + '</div>';
         cuerpo += '<h2 class="subtitulo">Alumnos (' + alumnos.length + ')</h2>';
         cuerpo += alumnos.length
@@ -2557,7 +2574,6 @@
     }
 
     async function salir() {
-        borrarBorradorAlumno();
         borrarBorradorColecta();
         try {
             const { error } = await est.sb.auth.signOut({ scope: 'local' });
@@ -2862,32 +2878,26 @@
             pintar();
         },
         'agregar-apoderado': () => {
-            if (!est.form || est.form.tipo !== 'alumno') return;
+            if (!est.form || !est.form.apoderados) return;
             est.form.apoderados.push(apoderadoVacio());
-            guardarBorradorAlumno();
+            guardarBorradorColecta();
             pintar();
             const campoNuevo = document.getElementById('f-apoderado-nombre-' + (est.form.apoderados.length - 1));
             if (campoNuevo) campoNuevo.focus();
         },
         'quitar-apoderado': el => {
-            if (!est.form || est.form.tipo !== 'alumno') return;
+            if (!est.form || !est.form.apoderados) return;
             est.form.apoderados.splice(Number(el.getAttribute('data-indice')), 1);
-            guardarBorradorAlumno();
+            guardarBorradorColecta();
             pintar();
         },
         'form-de-cero': () => {
-            if (est.form && est.form.tipo === 'colecta') borrarBorradorColecta();
-            else borrarBorradorAlumno();
+            borrarBorradorColecta();
             est.form = null;
             pintar();
         },
         'cancelar-form': el => {
             const f = est.form;
-            if (f && f.tipo === 'alumno' && !f.id) {
-                const escrito = ['nombres', 'apellidos', 'documento', 'fecha_nacimiento'].some(c => String(f.datos[c] || '').trim());
-                if (escrito && !window.confirm('¿Salir sin guardar? Se borrará lo que escribiste.')) return;
-                borrarBorradorAlumno();
-            }
             if (f && f.tipo === 'colecta' && !f.id) {
                 if (colectaEscrita(f) && !window.confirm('¿Salir sin guardar? Se borrará lo que escribiste.')) return;
                 borrarBorradorColecta();
@@ -2934,6 +2944,8 @@
         }),
         'colecta-dia': el => enColecta(f => alternar(f.nuevo.dias, Number(el.getAttribute('data-valor')))),
         'colecta-mes': el => enColecta(f => alternar(f.meses, el.getAttribute('data-valor'))),
+        'colecta-pago': el => enColecta(f => { f.conPago = el.getAttribute('data-valor') === 'si'; }),
+        'colecta-mas': () => enColecta(f => { f.mas = !f.mas; }),
         'colecta-forma': el => enColecta(f => { f.datos.forma_pago = el.getAttribute('data-valor'); }),
         'guardar-inscripcion': () => guardarInscripcion(),
         'excel-colecta': el => descargarExcelColecta(el.getAttribute('data-mes')),
@@ -3000,7 +3012,20 @@
                 const caja = document.getElementById('sugerencias');
                 if (caja) caja.innerHTML = sugerenciasHTML();
             }
-            if (clave === 'edad') poner('nota-contacto', notaContacto());
+            if (clave === 'fecha_nacimiento') {
+                const edad = L.calcularEdad(valor, hoy());
+                const campoEdad = document.getElementById('f-datos-edad');
+                if (edad !== null && edad > 0) f.datos.edad = String(edad);
+                if (campoEdad) campoEdad.value = f.datos.edad;
+            }
+            if (clave === 'edad' && f.datos.fecha_nacimiento && L.leerEdad(valor) !== L.calcularEdad(f.datos.fecha_nacimiento, hoy())) {
+                // Escribió otra edad: la fecha ya no vale.
+                f.datos.fecha_nacimiento = '';
+                const campoFecha = document.getElementById('f-datos-fecha_nacimiento');
+                if (campoFecha) campoFecha.value = '';
+            }
+            if (clave === 'edad' || clave === 'fecha_nacimiento') poner('nota-contacto', notaContacto());
+            if (clave === 'tipo_documento') pintar();
             if (clave === 'recibo') poner('aviso-recibo', avisoRecibo());
             guardarBorradorColecta();
             return;
@@ -3024,7 +3049,6 @@
                 documento.setAttribute('maxlength', esDni ? '8' : '12');
             }
         }
-        guardarBorradorAlumno();
     }
 
     app.addEventListener('click', evento => {
@@ -3050,7 +3074,6 @@
             const grupos = est.form.grupos;
             if (el.checked && !grupos.includes(id)) grupos.push(id);
             if (!el.checked && grupos.includes(id)) grupos.splice(grupos.indexOf(id), 1);
-            guardarBorradorAlumno();
             pintar();
         } else if (accion === 'colecta-grupo') {
             enColecta(f => {
@@ -3074,11 +3097,12 @@
         else if (tipo === 'colecta') guardarInscripcion();
     });
 
-    window.addEventListener('hashchange', () => {
+    window.addEventListener('hashchange', evento => {
         const { vista, partes } = rutaActual();
+        est.hashAnterior = evento.oldURL && evento.oldURL.includes('#') ? evento.oldURL.slice(evento.oldURL.indexOf('#')) : '';
         if (est.pasar && !(vista === 'pasar' && est.pasar.clave === partes[0] + '|' + (L.esFecha(partes[1]) ? partes[1] : hoy()))) est.pasar = null;
         if (est.form && est.form.ruta !== location.hash) est.form = null;
-        if (vista !== 'colecta') est.reciente = null;
+        if (est.reciente && !(vista === 'alumno' && partes[0] === est.reciente.alumnoId)) est.reciente = null;
         est.eliminar = null;
         if (est.fase === 'listo') {
             pintar();
