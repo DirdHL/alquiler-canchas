@@ -11,21 +11,19 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="academia.css?v=202612180928">
-    <!-- Supabase: versión fija a propósito. No cambiar a @2 sin probar antes. -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.min.js"></script>
+    <link rel="stylesheet" href="css/academia.css?v=202612301504">
 </head>
 
 <body>
     <div id="sin-red" class="sin-red" role="status" hidden>
         Sin internet. Lo que marques queda guardado en este celular: toca «Guardar lista» cuando vuelva la señal.
-    </div>  
+    </div>
 
-    <div id="app" class="app">  
-        <main class="pantalla-centro">  
-            <p class="cargando">Cargando la academia…</p> 
-        </main>  
-    </div>  
+    <div id="app" class="app">
+        <main class="pantalla-centro">
+            <p class="cargando">Cargando la academia…</p>
+        </main>
+    </div>
     
     <div id="aviso" class="aviso" role="status" aria-live="polite"></div>
 
@@ -33,9 +31,11 @@
         <p class="sin-js">Esta página necesita JavaScript. Ábrela en Chrome o Safari.</p>
     </noscript>
 
+    <!-- Supabase: versión fija a propósito. No cambiar a @2 sin probar antes. -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.min.js"></script>
     <!-- El Excel (ExcelJS) se descarga solo cuando alguien lo pide, para que la página cargue rápido. -->
-    <script src="academia-logica.js?v=202612180928"></script>
-    <script src="academia.js?v=202612180928"></script>
-
+    <script src="js/academia-logica.js?v=202612301504"></script>
+    <script src="js/academia.js?v=202612301504"></script>
 </body>
+
 </html>
