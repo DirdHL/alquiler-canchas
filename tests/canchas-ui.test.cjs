@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-const source = fs.readFileSync(path.join(__dirname, '..', 'canchas-ui.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', 'js/ajuste-calendario.js'), 'utf8');
 
 function setup(observer = true) {
     let width = 1000, updates = 0, callback;

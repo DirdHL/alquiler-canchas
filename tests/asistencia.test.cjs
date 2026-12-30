@@ -1,8 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const source = fs.readFileSync(path.join(__dirname, '..', 'asistencia.js'), 'utf8');
+const { readPageCode } = require('./helpers/scripts.cjs');
+const source = readPageCode('asistencia.html', ['js/iconos.js', 'js/aviso-nube.js']);
 
 function harness(date = [2026, 9, 28, 17, 0, 0]) {
     const elements = new Map();
@@ -33,6 +32,11 @@ function harness(date = [2026, 9, 28, 17, 0, 0]) {
         set innerHTML(value) {
             this.html = value; this.children = []; this.actions = {};
             for (const match of value.matchAll(/data-action="([^"]+)"/g)) this.actions[match[1]] = new Element();
+            for (const match of value.matchAll(/<option\b([^>]*)>([^<]*)<\/option>/g)) {
+                const option = this.appendChild(new Element());
+                option.tag = 'option'; option.textContent = match[2];
+                option.value = match[1].match(/value="([^"]*)"/)?.[1] ?? match[2];
+            }
         }
         get innerHTML() { return this.html || ''; }
         appendChild(child) { child.parent = this; this.children.push(child); return child; }
@@ -68,7 +72,7 @@ function harness(date = [2026, 9, 28, 17, 0, 0]) {
         return elements.get(id);
     };
     document = {
-        activeElement: null, body: new Element('body'),
+        activeElement: null, body: new Element('body'), documentElement: new Element('html'), hidden: false,
         getElementById: el, createElement: tag => {const item = new Element(); item.tag = tag; return item;},
         addEventListener(name, handler) { (events[name] ||= []).push(handler); },
         querySelectorAll(selector) {
@@ -226,7 +230,10 @@ function harness(date = [2026, 9, 28, 17, 0, 0]) {
         getWorksheet(name) { return this.worksheets.find(sheet => typeof name === 'number' ? sheet.id === name : sheet.name === name); }
     }
     const env = {
-        document, window: {URL:{createObjectURL:()=> 'blob:test',revokeObjectURL() {}}},
+        document, window: {addEventListener() {}}, URL: class extends URL { static createObjectURL() { return 'blob:test'; } },
+        lucide: {createIcons() {}},
+        // Los reintentos de la conexión no deben dejar la prueba esperando
+        setTimeout: (callback, delay) => { const timer = setTimeout(callback, delay); timer.unref(); return timer; },
         localStorage: {getItem:key=>storage.get(key) || null, setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},
         Date: FakeDate, crypto:{randomUUID:()=> 'test-' + (++uuid)}, alert:message=>alerts.push(message),
         prompt:()=>null, confirm:()=>true, console:{warn(){},error(){}},
@@ -418,7 +425,15 @@ test('recuperación dentro del horario se cierra a las 18 y no descuenta otro re
 
 test('fallo remoto impide abrir extras sobre una jornada que no pudo cerrarse', async () => {
     const h=harness([2026,9,28,18,10,0]); seedScheduledShift(h);
-    h.run('dbMode="supabase"; supabaseClient={from:()=>({update:()=>({eq:()=>({is:()=>({select:async()=>({error:{message:"denegado"}})})})})})};');
+    // La nube deja leer, pero rechaza el cierre
+    h.run(`dbMode='supabase'; const saved={asistencias_v2:attendanceRecords.slice(),personal_asistencia_v2:activeWorkers.slice(),
+        horarios_personal_v2:[{employee_name:'Ana',schedule_data:workerSchedules.Ana}]};
+        supabaseClient={from:table=>{
+            let response={data:saved[table],count:saved[table].length,error:null};
+            const query=new Proxy({},{get:(_,name)=>name==='then'?(resolve,reject)=>Promise.resolve(response).then(resolve,reject)
+                :()=>{if(name==='update')response={data:null,error:{message:'denegado'}};return query;}});
+            return query;
+        }};`);
     await h.run('handleAttendancePunch()');
     assert.equal(h.run('attendanceRecords.length'),1);
     assert.equal(h.run('attendanceRecords[0].check_out'),null);
@@ -484,7 +499,7 @@ test('un permiso parcial reduce deuda y mantiene la ausencia original', () => {
     assert.equal(h.el('metricOwedHours').textContent,'5:00');
     assert.ok(h.el('absencesListContainer').children[0].innerHTML.includes('Justificada parcialmente'));
     h.storage.set('canchapro_admin_auth','true');
-    h.run('window.quickJustifyAbsence("Ana","2026-10-27",getCombinedAttendanceRecords("2026-10").find(r=>r.type==="Falta").pending_absence_minutes);');
+    h.run('quickJustifyAbsence("Ana","2026-10-27",getCombinedAttendanceRecords("2026-10").find(r=>r.type==="Falta").pending_absence_minutes);');
     assert.equal(h.el('adminRegisterHours').value,'5');
 });
 
@@ -577,7 +592,7 @@ test('una asistencia regularizada corrige la falta falsa sin confundirla con un 
 
 test('una ausencia totalmente justificada no vuelve a abrir justificación por cero minutos', () => {
     const h=harness(); h.storage.set('canchapro_admin_auth','true');
-    h.run('window.quickJustifyAbsence("Ana","2026-10-27",0);');
+    h.run('quickJustifyAbsence("Ana","2026-10-27",0);');
     assert.equal(h.el('modalAdminRegister').classList.contains('active'),false);
 });
 
@@ -821,7 +836,7 @@ test('la corrección remota verifica los valores previos y no se repite', async 
 
 test('marcar sin almuerzo y autocerrar respeta la elección al recargar', async () => {
     const h=harness([2026,9,28,8,0,0]); setLunchSchedule(h);
-    h.run('handleWorkerChange(); lunchCheckbox.checked=false;');
+    h.run('handleWorkerChange(); byId("lunchCheckbox").checked=false;');
     await h.run('handleAttendancePunch()');
     moveClock(h,18);
     await h.run('autoCheckoutActiveShifts()');

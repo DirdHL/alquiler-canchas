@@ -5,19 +5,24 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>NUEVO HORIZONTE - Alquiler de Carritos e inflables</title>
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Outfit:wght@300;400;500;600;700&display=swap"
-        rel="stylesheet">
-    <script src="https://unpkg.com/lucide@1.93.0/dist/umd/lucide.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/locales/es.global.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-    <link rel="stylesheet" href="style.css?v=202612180928">
-    <link rel="stylesheet" href="carritos.css?v=202612180928">
+    <script>
+        // Va abriendo la conexión con la base de datos mientras se descarga el resto de la página
+        (function () {
+            var url = localStorage.getItem('canchapro_supabase_url');
+            if (!url) return;
+            var link = document.createElement('link');
+            link.rel = 'preconnect';
+            link.href = url;
+            link.crossOrigin = 'anonymous';
+            document.head.appendChild(link);
+        })();
+    </script>
+    <link rel="stylesheet" href="css/style.css?v=202612301504">
+    <link rel="stylesheet" href="css/carritos.css?v=202612301504">
+    <!-- La letra se carga aparte: si demora, la página ya se ve con otra parecida -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Outfit:wght@300;400;500;600;700&display=swap" media="print" onload="this.media='all'">
 </head>
 <body>
 
@@ -279,7 +284,6 @@
                             <div id="bookingItemsContainer" style="background: rgba(255,255,255,0.02); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 12px; max-height: 250px; overflow-y: auto;">
                                 <span style="color: var(--text-muted); font-size: 13px;">Seleccione una categoría primero...</span>
                             </div>
-                            <div class="form-error" id="itemsError" style="display: none; color: #ef4444; font-size: 13px; margin-top: 4px;">Seleccione al menos un artículo.</div>
                         </div>
                     </div>
 
@@ -290,14 +294,13 @@
                             <div id="bookingCombosContainer" style="background: rgba(255,255,255,0.02); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 12px; max-height: 250px; overflow-y: auto;">
                                 <!-- Los combos se cargarán con JS -->
                             </div>
-                            
+
                             <!-- Contenedor para descripción de Combos seleccionados -->
                             <div id="combosDescriptionContainer" style="margin-top: 12px; background: rgba(0, 0, 0, 0.2); border-left: 3px solid #ec4899; padding: 10px 14px; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; display: none;">
                                 <h4 style="font-size: 13px; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase;">Detalles de combos seleccionados:</h4>
                                 <div id="combosDescriptionContent" style="font-size: 13.5px; color: var(--text-primary); line-height: 1.5;"></div>
                             </div>
-                            
-                            <div class="form-error" id="combosError" style="display: none; color: #ef4444; font-size: 13px; margin-top: 4px;">Seleccione al menos un combo.</div>
+
                         </div>
                     </div>
 
@@ -440,7 +443,7 @@
                                 ¿Incluye movilidad?
                             </span>
                         </label>
-                        
+
                         <!-- Precio de Movilidad -->
                         <div id="containerPrecioMovilidad" style="display: none; margin-top: 12px; margin-left: 4px;">
                             <label for="bookingPrecioMovilidad" style="font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-bottom: 6px; display: block;">Precio de Movilidad (Deje en 0 o vacío si es gratis)</label>
@@ -451,13 +454,6 @@
                         </div>
                     </div>
 
-                    <div class="form-group hidden" id="customSourceGroup">
-                        <label for="bookingSourceCustom">Escribe el Nombre del Medio *</label>
-                        <div class="input-wrapper">
-                            <i data-lucide="pencil"></i>
-                            <input type="text" id="bookingSourceCustom" placeholder="Nombre del nuevo medio...">
-                        </div>
-                    </div>
 
                     <!-- Operator Session -->
                     <div class="form-group">
@@ -793,8 +789,8 @@ ALTER PUBLICATION supabase_realtime ADD TABLE reservas_carritos;
                         (días con reserva):</p>
                     <div id="ocupacionContainer" style="display: flex; flex-direction: column; gap: 16px;">
                         <!-- Se llenará dinámicamente con barras de progreso -->
-                    </div> 
-                </div>  
+                    </div>
+                </div>
 
                 <!-- Tab content: Clientes -->
                 <div class="tab-content" id="tab-clientes" style="display: none;">
@@ -811,10 +807,10 @@ ALTER PUBLICATION supabase_realtime ADD TABLE reservas_carritos;
                             </thead>
                             <tbody>
                                 <!-- Se llenará dinámicamente -->
-                            </tbody>  
-                        </table>  
-                    </div>  
-                </div>  
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
 
                 <!-- Tab content: Asesores -->
                 <div class="tab-content" id="tab-asesores" style="display: none;">
@@ -844,11 +840,23 @@ ALTER PUBLICATION supabase_realtime ADD TABLE reservas_carritos;
         </div>
     </div>
 
-    <!-- Script triggers and main logic -->
-    <script src="documento-cliente.js?v=202612180928"></script>
-    <script src="carritos.js?v=202612180928"></script>
-    <script src="medios-contacto.js?v=202612180928"></script>
-    <script src="aviso-nube.js?v=202612180928"></script>
+    <!-- Librerías: versión fija a propósito (con @latest, un cambio de la librería puede romper el sistema sin aviso) -->
+    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.11/locales/es.global.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.min.js"></script>
+    <!-- Código de la página. El orden importa. La librería de Excel se descarga solo cuando alguien pide un reporte. -->
+    <script src="js/comun.js?v=202612301504"></script>
+    <script src="js/iconos.js?v=202612301504"></script>
+    <script src="js/nube.js?v=202612301504"></script>
+    <script src="js/historial.js?v=202612301504"></script>
+    <script src="js/excel.js?v=202612301504"></script>
+    <script src="js/estadisticas.js?v=202612301504"></script>
+    <script src="js/documento-cliente.js?v=202612301504"></script>
+    <script src="js/alquileres-comun.js?v=202612301504"></script>
+    <script src="js/carritos.js?v=202612301504"></script>
+    <script src="js/ajuste-calendario.js?v=202612301504"></script>
+    <script src="js/medios-contacto.js?v=202612301504"></script>
+    <script src="js/aviso-nube.js?v=202612301504"></script>
 </body>
 
 </html>

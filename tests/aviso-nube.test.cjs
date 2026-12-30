@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-const source = fs.readFileSync(path.join(__dirname, '..', 'aviso-nube.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', 'js/aviso-nube.js'), 'utf8');
 
 class FakeElement {
     constructor(tag) {
@@ -133,4 +133,48 @@ test('attendance page: works with its own settings button and a header outside m
     assert.equal(page.banner().classList.contains('aviso-nube-suelto'), true);
     page.button().click();
     assert.equal(page.settingsOpened, 1);
+});
+
+// Con la página completa y la descarga real de reservas (js/nube.js)
+const { openPage } = require('./helpers/pagina.cjs');
+const { fakeSupabase } = require('./helpers/supabase-falso.cjs');
+
+test('when the bookings could not be downloaded it says so, and "Reintentar" brings them', async () => {
+    let offline = true;
+    const db = fakeSupabase({ reservas_locales: [] }, { fail: () => (offline ? { message: 'sin internet' } : null) });
+    const storage = new Map([['canchapro_supabase_url', 'https://demo.supabase.co'], ['canchapro_supabase_key', 'clave']]);
+    const h = openPage('locales.html', { storage, createClient: () => db });
+    let check = null;
+    h.window.setInterval = action => { check = action; return 1; };
+    h.start();
+    await h.settle();
+    check();
+    const banner = h.document.querySelector('.aviso-nube');
+    assert.equal(banner.hidden, false);
+    assert.match(banner.textContent, /calendario se ve vacío/);
+
+    offline = false;
+    banner.querySelector('button').dispatchEvent({ type: 'click' });
+    await h.settle();
+    check();
+    assert.equal(banner.hidden, true);
+
+    offline = true;
+    await h.run('refreshBookings()');
+    await h.settle();
+    check();
+    assert.equal(banner.hidden, false);
+    assert.match(banner.textContent, /puede no estar al día/);
+});
+
+test('Polideportivo looks at its own link and key', () => {
+    const warning = suffix => {
+        const storage = new Map([[`canchapro_supabase_url${suffix}`, 'https://demo.supabase.co'], [`canchapro_supabase_key${suffix}`, 'clave']]);
+        const h = openPage('polideportivo.html', { storage, createClient: () => { throw new Error('no cargó'); } });
+        h.start();
+        const banner = h.document.querySelector('.aviso-nube');
+        return banner && !banner.hidden ? banner.textContent : '';
+    };
+    assert.match(warning(''), /Sin conexión a la nube/); // Los de las otras canchas no le sirven
+    assert.equal(warning('_poli'), '');                  // Todavía puede estar conectándose
 });

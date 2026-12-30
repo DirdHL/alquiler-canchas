@@ -1,75 +1,20 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
+const { openPage } = require('./helpers/pagina.cjs');
+const { fakeSupabase } = require('./helpers/supabase-falso.cjs');
 
 function harness() {
-    const elements = new Map();
-    const storage = new Map();
-    class Element {
-        constructor(id = '') {
-            this.id = id; this.value = ''; this.checked = false; this.children = [];
-            this.style = {}; this.listeners = {}; this.innerHTML = ''; this.textContent = '';
-            const classes = new Set();
-            this.classList = {
-                add: value => classes.add(value), remove: value => classes.delete(value),
-                contains: value => classes.has(value), toggle: value => classes.has(value) ? classes.delete(value) : classes.add(value)
-            };
-        }
-        appendChild(child) { child.parent = this; this.children.push(child); return child; }
-        insertBefore(child) { child.parent = this; this.children.unshift(child); }
-        remove() { if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); }
-        querySelector(selector) {
-            const value = selector.match(/option\[value="([^"]+)"\]/)?.[1];
-            return value ? this.children.find(child => child.value === value) || null : null;
-        }
-        querySelectorAll() { return []; }
-        addEventListener(name, handler) { (this.listeners[name] ||= []).push(handler); }
-        dispatchEvent(event) {
-            for (const handler of this.listeners[event.type] || []) handler.call(this, { target: this, preventDefault() {}, ...event });
-        }
-        insertAdjacentHTML(position, html) {
-            for (const match of html.matchAll(/value="([^"]+)"/g)) {
-                const option = new Element(); option.value = match[1]; this.appendChild(option);
-            }
-        }
-        focus() {}
-        setAttribute() {}
-    }
-    const el = id => {
-        if (!elements.has(id)) elements.set(id, new Element(id));
-        return elements.get(id);
-    };
-    const document = {
-        getElementById: el, querySelector: () => null, querySelectorAll: () => [],
-        addEventListener() {}, createElement: () => new Element(), body: new Element(), documentElement: new Element()
-    };
-    const context = vm.createContext({
-        document, window: { addEventListener() {}, innerWidth: 1200 }, console,
-        localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)) },
-        lucide: { createIcons() {} }, Event: class Event { constructor(type) { this.type = type; } },
-        setTimeout() {}, clearInterval() {}
-    });
-    const source = fs.readFileSync(path.join(__dirname, '..', 'brisas.js'), 'utf8');
-    vm.runInContext(source + `\nthis.api = {
+    const h = openPage('brisas.html');
+    const api = h.run(`({
         fetchBookings, getLocalBookings, saveLocalBookings, filterEvents, checkOverlaps, toggleBlockFields,
-        toggleAllDayFields, getCourtScheduleError, updateAvailabilityGrid, updateCourtAvailabilityChecker,
-        setCheckerCourtStartTime, setCheckerCourtEndTime, getCheckerCourtStartTime, getCheckerCourtEndTime,
-        updateStatsDashboard, getCurrentBusinessDate, setupEventListeners, bookingStartTimeInput, bookingEndTimeInput,
-        calculateBookingIncome, getBrisasRate, buildRatesForm, handleStatsRatesSave,
-        rateDefaults: BRISAS_RATE_DEFAULTS, rateInputs: BRISAS_RATE_INPUTS,
-        courts: BRISAS_COURTS,
+        toggleAllDayFields, getBookingTimeError, updateAvailabilityGrid, updateCourtAvailabilityChecker,
+        checkerStartTimeInput, checkerEndTimeInput, updateStatsDashboard, getCurrentBusinessDate, setupEventListeners,
+        bookingStartTimeInput, bookingEndTimeInput, calculateBookingIncome, getRate, buildRatesForm, handleStatsRatesSave,
+        useCloudClient, courts: BRISAS_COURTS, rates: VENUE.rates,
         setEvents: value => { allEvents = value; },
-        setCalendar: value => { calendar = value; availabilityTimeFilter = 'all'; },
-        setCloud: value => { dbMode = 'supabase'; supabaseClient = value; }
-    };`, context);
-    for (const id of ['startAmpmSelect', 'endAmpmSelect', 'checkCourtStartAmpm', 'checkCourtEndAmpm']) {
-        const option = new Element(); option.value = 'pm'; el(id).appendChild(option); el(id).value = 'pm';
-    }
-    for (const court of context.api.courts) { const option = new Element(); option.value = court; el('bookingCourt').appendChild(option); }
-    el('filterCanchaFutbol').checked = true; el('filterCanchaVoley').checked = true;
-    return { ...context.api, el, storage };
+        setCalendar: value => { calendar = value; availabilityTimeFilter = 'all'; }
+    })`);
+    return { ...api, el: h.el, storage: h.storage };
 }
 
 const booking = (id, court, overrides = {}) => ({ id, court, sport: 'Fútbol', name: 'Cliente', date: '2026-10-30', start_time: '14:00', end_time: '15:00', ...overrides });
@@ -79,7 +24,7 @@ test('Brisas loads global blocks from local and cloud without mixing other venue
     const rows = [booking('1', h.courts[0]), booking('2', 'Brisas Ambas', { sport: 'Bloqueo' }), booking('3', 'Grande'), booking('4', 'Cancha Grande')];
     h.saveLocalBookings(rows);
     assert.deepEqual(Array.from(await h.fetchBookings(), row => row.id), ['1', '2']);
-    h.setCloud({ from: () => ({ select() { return this; }, order() { return this; }, range: async () => ({ data: rows, error: null }) }) });
+    h.useCloudClient(fakeSupabase({ reservas: rows }));
     assert.deepEqual(Array.from(await h.fetchBookings(), row => row.id), ['1', '2']);
 });
 
@@ -116,6 +61,7 @@ test('global blocks prevent bookings on all five courts, permit adjacent hours, 
         assert.equal(h.checkOverlaps('', court, '2026-10-30', '15:00', '16:00'), null);
     }
     h.setCalendar({ getDate: () => new Date(2026, 9, 30) });
+    h.el('tabAvailabilityContent').style.display = 'block';
     h.updateAvailabilityGrid();
     assert.equal((h.el('availabilityTableBody').innerHTML.match(/availability-blocked-badge/g) || []).length, 10);
 });
@@ -128,9 +74,9 @@ test('all-day blocks and checker setters preserve morning and midnight without A
     assert.equal(h.el('checkEnableAm').checked, true);
     h.bookingEndTimeInput.value = '00:00';
     assert.equal(h.bookingEndTimeInput.value, '00:00');
-    h.setCheckerCourtStartTime('06:00'); h.setCheckerCourtEndTime('00:00');
-    assert.equal(h.getCheckerCourtStartTime(), '06:00');
-    assert.equal(h.getCheckerCourtEndTime(), '00:00');
+    h.checkerStartTimeInput.value = '06:00'; h.checkerEndTimeInput.value = '00:00';
+    assert.equal(h.checkerStartTimeInput.value, '06:00');
+    assert.equal(h.checkerEndTimeInput.value, '00:00');
     assert.equal(h.el('checkEnableAmChecker').checked, true);
 });
 
@@ -147,23 +93,23 @@ test('invalid hour/minute text is rejected by booking and checker inputs', () =>
     h.bookingStartTimeInput.value = '14:00';
     h.el('startHourSelect').value = '13';
     assert.equal(h.bookingStartTimeInput.value, '');
-    h.setCheckerCourtStartTime('14:00');
+    h.checkerStartTimeInput.value = '14:00';
     h.el('checkCourtStartMin').value = '60';
-    assert.equal(h.getCheckerCourtStartTime(), '');
+    assert.equal(h.checkerStartTimeInput.value, '');
 });
 
 test('availability checker does not offer closed hours and reports global blocks on every court', () => {
     const h = harness();
     h.el('checkCourtDate').value = '2026-10-30';
-    h.setCheckerCourtStartTime('01:00'); h.setCheckerCourtEndTime('02:00');
+    h.checkerStartTimeInput.value = '01:00'; h.checkerEndTimeInput.value = '02:00';
     h.updateCourtAvailabilityChecker();
     assert.match(h.el('checkerCourtResultsGrid').innerHTML, /cerrado/);
     assert.doesNotMatch(h.el('checkerCourtResultsGrid').innerHTML, /quickBookCourtFromChecker/);
     h.setEvents([booking('block', 'Brisas Ambas', { sport: 'Bloqueo' })]);
-    h.setCheckerCourtStartTime('14:00'); h.setCheckerCourtEndTime('15:00');
+    h.checkerStartTimeInput.value = '14:00'; h.checkerEndTimeInput.value = '15:00';
     h.updateCourtAvailabilityChecker();
     assert.equal((h.el('checkerCourtResultsGrid').innerHTML.match(/checker-status-badge busy/g) || []).length, 5);
-    assert.equal(h.getCourtScheduleError('2026-10-30', '23:00', '01:00'), null);
+    assert.equal(h.getBookingTimeError('2026-10-30', '23:00', '01:00'), null);
 });
 
 test('statistics account for current football and volleyball courts', () => {
@@ -228,11 +174,10 @@ test('Brisas rate editor reads and saves only its own venue settings, and calcul
     assert.doesNotMatch(h.el('ratesFormRow').innerHTML, /999|Cancha Grande|Cancha Pequeña/);
     assert.match(h.el('ratesFormRow').innerHTML, /Cancha 3 \(16 jug\)/);
     assert.match(h.el('ratesFormRow').innerHTML, /Canchas 1 y 2/);
-    for (const [id, key] of Object.entries(h.rateInputs)) h.el(id).value = String(h.rateDefaults[key]);
-    h.el('rateGrande').value = '30'; h.el('ratePequena').value = '20'; h.el('rateVoley').value = '15';
-    h.el('ratePelota').value = '3'; h.el('rateChaleco').value = '4';
-    h.el('rateVieDom36Grande').value = '55'; h.el('rateVieDom36Pequena').value = '45';
-    h.el('rateVieDom612Grande').value = '65'; h.el('rateVieDom612Pequena').value = '55';
+    for (const [name, value] of Object.entries(h.rates)) h.el(`rate_${name}`).value = String(value);
+    const edited = { cancha3: 30, canchas12: 20, voley: 15, pelota: 3, chaleco: 4,
+        viedom_36_cancha3: 55, viedom_36_canchas12: 45, viedom_612_cancha3: 65, viedom_612_canchas12: 55 };
+    for (const [name, value] of Object.entries(edited)) h.el(`rate_${name}`).value = String(value);
     h.handleStatsRatesSave({ preventDefault() {} });
     assert.equal(h.storage.get('canchapro_rate_grande'), '999');
     assert.equal(h.storage.get('canchapro_rate_viedom_36_grande'), '999');
@@ -248,11 +193,12 @@ test('Brisas rate editor reads and saves only its own venue settings, and calcul
 test('Brisas rates accept zero, reject invalid edits, and ignore malformed persisted values', () => {
     const h = harness();
     h.storage.set('canchapro_brisas_rate_cancha3', '0');
-    assert.equal(h.getBrisasRate('cancha3'), 0);
+    assert.equal(h.getRate('cancha3'), 0);
     h.storage.set('canchapro_brisas_rate_cancha3', 'invalid');
-    assert.equal(h.getBrisasRate('cancha3'), 25);
-    for (const [id, key] of Object.entries(h.rateInputs)) h.el(id).value = String(h.rateDefaults[key]);
-    h.el('rateChaleco').value = '-1';
+    assert.equal(h.getRate('cancha3'), 25);
+    h.buildRatesForm();
+    for (const [name, value] of Object.entries(h.rates)) h.el(`rate_${name}`).value = String(value);
+    h.el('rate_chaleco').value = '-1';
     h.handleStatsRatesSave({ preventDefault() {} });
     assert.equal(h.storage.get('canchapro_brisas_rate_cancha3'), 'invalid');
     assert.equal(h.storage.has('canchapro_brisas_rate_pelota'), false);

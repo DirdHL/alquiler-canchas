@@ -31,7 +31,7 @@ function withLocalRows(rows, options) {
 const savedRows = (h) => JSON.parse(h.storage.get('canchapro_reservas_bungalows'));
 
 function fillNewBooking(h, { bungalows = [1], date = '2026-11-09' } = {}) {
-    h.api.openBookingModal(date);
+    h.api.openBookingModal({ checkIn: date });
     h.el('bookingName').value = 'Cliente Nuevo';
     h.el('bookingDni').value = '87654321';
     bungalows.forEach(n => h.change(`chkBungalow${n}`, true));
@@ -45,7 +45,7 @@ test('editar carga el total negociado, el adelanto, el tipo de pago y el precio 
     const h = withLocalRows([original]);
 
     // Valores "viejos" de otra reserva abierta antes en el mismo formulario
-    h.api.openBookingModal('2026-11-20');
+    h.api.openBookingModal({ checkIn: '2026-11-20' });
     h.el('bookingPaymentType').value = 'Depósito';
     h.el('bookingTotal').value = '999';
     h.el('bookingAdelanto').value = '50';
@@ -99,8 +99,7 @@ test('editar un grupo desde un bungalow secundario conserva adicionales y niños
 test('en Supabase la edición actualiza las filas en su lugar e inserta antes de tocar nada', async () => {
     const db = fakeSupabase({ reservas_bungalows: [row('a', 1), row('b', 2)] });
     const h = bungalowsHarness();
-    h.api.setCloud(db);
-    await h.api.fetchBookings();
+    await h.api.useCloud(db);
 
     h.api.openBookingEditModal(h.api.bookings.find(b => b.id === 'a'));
     h.change('chkBungalow4', true);
@@ -121,8 +120,7 @@ test('si falla la conexión al guardar una edición, la reserva original no se p
         fail: q => (q.table === 'reservas_bungalows' && q.op === 'insert') ? { message: 'sin conexión' } : null
     });
     const h = bungalowsHarness();
-    h.api.setCloud(db);
-    await h.api.fetchBookings();
+    await h.api.useCloud(db);
 
     h.api.openBookingEditModal(h.api.bookings.find(b => b.id === 'a'));
     h.change('chkBungalow4', true);
@@ -140,7 +138,7 @@ test('doble clic en "Guardar Reserva" crea la reserva una sola vez', async () =>
     const slowInsert = new Promise(resolve => { release = resolve; });
     db.delayFor = q => (q.table === 'reservas_bungalows' && q.op === 'insert') ? slowInsert : null;
     const h = bungalowsHarness();
-    h.api.setCloud(db);
+    await h.api.useCloud(db);
 
     fillNewBooking(h, { bungalows: [1] });
     const first = h.submit();
@@ -218,7 +216,7 @@ test('la promo marcada (Pareja o Cumpleañera) sale en el mensaje de WhatsApp y 
     assert.equal(h.api.getServiceIcons(saved.notas), '🎉', 'el calendario muestra la promo y no confunde el 🎂 del comentario');
 
     // Una reserva nueva empieza sin promo; al editar esta, la promo sigue marcada
-    h.api.openBookingModal('2026-12-20');
+    h.api.openBookingModal({ checkIn: '2026-12-20' });
     assert.equal(h.el('btnPromoCumpleanera').classList.contains('active'), false);
     h.api.openBookingEditModal(h.api.bookings[0]);
     assert.equal(h.el('btnPromoCumpleanera').classList.contains('active'), true);
@@ -281,7 +279,7 @@ test('el resumen del día cuenta cada grupo una vez y no cuenta bloqueos', () =>
     h.api.updateDashboardStats();
     const startsThisMonth = [today, today, today, localDate(-1)].filter(d => d.slice(0, 7) === today.slice(0, 7));
     const expectedGroups = startsThisMonth.length === 4 ? 3 : 2; // grupo + Luis (+ Eva si entró este mes)
-    assert.equal(h.el('statMonthReservations').textContent, expectedGroups);
+    assert.equal(h.el('statMonthReservations').textContent, String(expectedGroups));
     assert.equal(h.el('statTodayIncome').textContent, 'S/. 480.00');
     assert.equal(h.el('statTodayOccupied').textContent, '4 / 6');
 });
@@ -293,7 +291,7 @@ test('Excel: una reserva de varios bungalows se reporta con su total completo', 
         row('c', 3, { monto_total: 180, monto_efectivo: 180, precio_base: 180 })]);
     assert.equal(group.monto_total, 540);
     assert.equal(group.monto_deposito, 540);
-    assert.equal(group.monto_efectivo_real, 0);
+    assert.equal(group.monto_efectivo, 0);
     assert.equal(group.bungalow_numero, '1, 2, 3');
 
     // Registros antiguos que guardaban el total completo en cada fila
@@ -316,9 +314,9 @@ test('horas extra: el monto se calcula según el formato con que se guardó la f
     const h = bungalowsHarness();
     assert.equal(h.api.getExtraHoursAmount(row('n', 1, { horas_extras: 2, adicional_horas: 20 })), 40);
     assert.equal(h.api.getExtraHoursAmount(row('o', 1, { horas_extras: 2, adicional_horas: 40, created_at: '2026-09-01T10:00:00+00:00' })), 40);
-    assert.deepEqual({ ...h.api.getScheduleHours('Full Day', 2) }, { start: '9:00 AM', end: '8:00 PM' });
-    assert.deepEqual({ ...h.api.getScheduleHours('9am a 12pm', 1) }, { start: '9:00 AM', end: '1:00 PM' });
-    assert.deepEqual({ ...h.api.getScheduleHours('Día y Noche', 13) }, { start: '3:00 PM', end: '1:00 AM' });
+    assert.deepEqual({ ...h.api.getScheduleHours('Full Day', { after: 2 }) }, { start: '9:00 AM', end: '8:00 PM' });
+    assert.deepEqual({ ...h.api.getScheduleHours('9am a 12pm', { after: 1 }) }, { start: '9:00 AM', end: '1:00 PM' });
+    assert.deepEqual({ ...h.api.getScheduleHours('Día y Noche', { after: 13 }) }, { start: '3:00 PM', end: '1:00 AM' });
 });
 
 test('eliminar con "Editar Grupo Completo" borra todo el grupo y puede devolver el vino', async () => {
@@ -375,39 +373,34 @@ test('el pago dividido guardado se conserva al editar y el otro monto se complet
     assert.equal(h.el('splitYape').value, '150.00');
 });
 
-test('una descarga vieja de reservas no pisa a una más nueva', async () => {
-    const db = fakeSupabase({ reservas_bungalows: [row('a', 1)] });
+test('una descarga vieja de reservas no pisa a una más nueva: la segunda espera a la primera', async () => {
+    const dates = { fecha_ingreso: localDate(3), fecha_salida: localDate(4) }; // al actualizar se piden las recientes y futuras
+    const db = fakeSupabase({ reservas_bungalows: [row('a', 1, dates)] });
     const h = bungalowsHarness();
-    h.api.setCloud(db);
+    await h.api.useCloud(db);
     const pending = [];
-    db.delayFor = q => {
-        if (q.table !== 'reservas_bungalows' || q.op !== 'select') return null;
-        let release;
-        const p = new Promise(resolve => { release = resolve; });
-        pending.push(release);
-        return p;
-    };
+    db.delayFor = q => q.table !== 'reservas_bungalows' || q.op !== 'select' ? null
+        : new Promise(resolve => { pending.push(resolve); });
 
-    const flush = () => new Promise(resolve => setImmediate(resolve));
-    const older = h.api.fetchBookings();
-    await flush(); // la consulta vieja ya salió (con 1 reserva) y su respuesta queda en camino
-    db.tables.reservas_bungalows.push(row('b', 2));
-    const newer = h.api.fetchBookings();
-    await flush();
+    h.api.refreshBookings(); // esta consulta ya salió (con 1 reserva) y su respuesta queda en camino
+    db.tables.reservas_bungalows.push(row('b', 2, dates));
+    h.api.refreshBookings();
+    await h.settle();
+    assert.equal(pending.length, 1, 'la segunda descarga espera su turno');
+    pending[0]();
+    await h.settle();
     assert.equal(pending.length, 2);
     pending[1]();
-    await newer;
-    pending[0]();
-    await older;
+    await h.settle();
     assert.deepEqual([...h.api.bookings.map(b => b.id)], ['a', 'b']);
 });
 
 test('en móvil el botón Menú abre y cierra el sidebar sin dejar el fondo oscuro', () => {
     const h = bungalowsHarness({ innerWidth: 800 });
-    h.api.toggleSidebarHandler();
+    h.api.toggleSidebar();
     assert.equal(h.el('sidebar').classList.contains('open'), true);
     assert.equal(h.el('sidebarBackdrop').classList.contains('active'), true);
-    h.api.toggleSidebarHandler();
+    h.api.toggleSidebar();
     assert.equal(h.el('sidebar').classList.contains('open'), false);
     assert.equal(h.el('sidebar').classList.contains('active'), false);
     assert.equal(h.el('sidebarBackdrop').classList.contains('active'), false);
@@ -557,7 +550,7 @@ test('con señal débil al abrir la página la reserva no queda guardada solo en
         fail: () => offline ? { message: 'TypeError: Failed to fetch' } : null
     });
     const h = bungalowsHarness({ storage: cloudStorage(), createClient: () => db });
-    await h.api.initDatabase();
+    await h.connect();
 
     // Antes pasaba en silencio a "modo local"; ahora sigue en la nube y lo avisa arriba de la página
     assert.equal(h.api.dbMode, 'supabase');
@@ -586,7 +579,7 @@ test('sin conexión la página no se queda esperando las listas (asesores, medio
     });
     db.delayFor = q => q.table !== 'reservas_bungalows' ? new Promise(() => {}) : null; // señal que se cuelga
     const h = bungalowsHarness({ storage: cloudStorage(), createClient: () => db });
-    await h.api.initDatabase();
+    await h.connect();
     assert.equal(h.api.dbMode, 'supabase');
     assert.equal(h.el('connectionAlert').style.display, 'flex');
 });
@@ -597,7 +590,7 @@ test('con señal débil al abrir la página igual se detecta el choque con una r
         fail: () => offline ? { message: 'TypeError: Load failed' } : null
     });
     const h = bungalowsHarness({ storage: cloudStorage(), createClient: () => db });
-    await h.api.initDatabase();
+    await h.connect();
     assert.equal(h.api.bookings.length, 0, 'todavía no se pudo descargar nada');
 
     offline = false;
@@ -613,8 +606,7 @@ test('si se corta internet justo al guardar, se avisa claramente que no se guard
         fail: () => offline ? { message: 'TypeError: Failed to fetch' } : null
     });
     const h = bungalowsHarness();
-    h.api.setCloud(db);
-    await h.api.fetchBookings();
+    await h.api.useCloud(db);
 
     fillNewBooking(h, { bungalows: [3] });
     offline = true;
@@ -626,7 +618,7 @@ test('si se corta internet justo al guardar, se avisa claramente que no se guard
 
 test('sin credenciales se avisa en la página que las reservas quedan solo en este dispositivo', async () => {
     const h = bungalowsHarness();
-    await h.api.initDatabase();
+    await h.connect();
     assert.equal(h.api.dbMode, 'local');
     assert.equal(h.el('connectionAlert').style.display, 'flex');
     assert.match(h.el('connectionAlertText').innerHTML, /solo en este dispositivo/);
@@ -634,7 +626,7 @@ test('sin credenciales se avisa en la página que las reservas quedan solo en es
 
 test('cambiar el turno no mueve la fecha de salida que ya eligió la asesora (también al editar)', async () => {
     const h = bungalowsHarness();
-    h.api.openBookingModal('2026-12-14'); // lunes
+    h.api.openBookingModal({ checkIn: '2026-12-14' }); // lunes
     h.change('bookingCheckOut', '2026-12-16');
     h.change('bookingHorario', 'Horario Extendido');
     assert.equal(h.el('bookingCheckOut').value, '2026-12-16', 'antes volvía al día siguiente (15)');
@@ -663,7 +655,7 @@ test('cambiar el turno no mueve la fecha de salida que ya eligió la asesora (ta
 
 test('al cambiar la fecha de ingreso la salida se mueve con ella y conserva las noches', () => {
     const h = bungalowsHarness();
-    h.api.openBookingModal('2026-12-12');
+    h.api.openBookingModal({ checkIn: '2026-12-12' });
     assert.equal(h.el('bookingCheckOut').value, '2026-12-13', 'por defecto 1 noche');
     h.change('bookingCheckIn', '2026-12-18');
     assert.equal(h.el('bookingCheckOut').value, '2026-12-19');
@@ -690,7 +682,6 @@ test('al cambiar la fecha de ingreso la salida se mueve con ella y conserva las 
 
 test('al seleccionar días en el calendario la reserva ocupa exactamente esos días', () => {
     const h = bungalowsHarness();
-    h.api.initCalendar();
     const select = h.api.calendar.options.select;
     // FullCalendar entrega el fin exclusivo: celdas 12 y 13 de diciembre => end = 14
     select({ startStr: '2026-12-12', endStr: '2026-12-14', start: new Date(2026, 11, 12), end: new Date(2026, 11, 14) });
@@ -743,7 +734,7 @@ test('un cliente puede ingresar 2 horas antes: se cobra, sale en el WhatsApp y s
     assert.equal(savedRows(h)[0].notas, '⏰ INGRESO 2H ANTES - Llega temprano');
 
     // Una reserva nueva empieza sin horas antes
-    h.api.openBookingModal('2026-11-20');
+    h.api.openBookingModal({ checkIn: '2026-11-20' });
     assert.equal(Number(h.el('bookingHorasAntes').value), 0);
 });
 
@@ -783,4 +774,23 @@ test('no se puede adelantar el ingreso hasta el día anterior', async () => {
     await h.submit();
     assert.match(h.el('bookingError').innerHTML, /máximo 15 horas/);
     assert.equal(h.api.bookings.length, 0);
+});
+
+test('el adelanto escrito no se pierde si después se corrige el total o se desmarca el bungalow', () => {
+    const h = withLocalRows([]);
+    fillNewBooking(h);
+    h.change('bookingAdelanto', '100');
+    h.change('bookingTotal', '50');
+    assert.equal(h.el('bookingAdelanto').value, '50.00', 'el adelanto no puede pasar del total');
+    h.change('bookingTotal', '500');
+    assert.equal(h.el('bookingAdelanto').value, '100.00');
+    assert.equal(h.el('bookingPendiente').value, '400.00');
+
+    h.el('bookingTotal').value = '';
+    h.run('isTotalManuallyEdited = false');
+    h.change('chkBungalow1', false);
+    h.change('chkBungalow1', true);
+    assert.equal(h.el('bookingTotal').value, '160.00');
+    assert.equal(h.el('bookingAdelanto').value, '100.00');
+    assert.equal(h.el('bookingPendiente').value, '60.00');
 });

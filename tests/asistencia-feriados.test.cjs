@@ -88,7 +88,7 @@ test('en feriado el tablero muestra Feriado y quien viene a trabajar no tiene ta
     const states = h.el('teamRealtimeGrid').children.map(chip => chip.innerHTML.match(/worker-chip-state">([^<]*)/)[1]);
     assert.deepEqual(states, ['Feriado', 'Feriado', 'Feriado']);
 
-    h.run('employeeSelect.value="Ana"; handleWorkerChange();');
+    h.run('byId("employeeSelect").value="Ana"; handleWorkerChange();');
     assert.equal(h.el('workerScheduleHours').textContent, 'Hoy es feriado (no se espera asistencia)');
     assert.equal(h.el('btnPunchText').textContent, 'Marcar Entrada Extra');
     await h.run('handleAttendancePunch()');

@@ -131,7 +131,7 @@ https://XXXXXXXXXXXXXXXX.supabase.co
 
 ## Paso 5: ¿Cómo lo manejan tus compañeras?
 
-1. **Comparte el proyecto**: Solo necesitas enviarles la carpeta del proyecto (`alquiler-canchas`) que contiene los archivos `index.html`, `style.css` y `app.js`. Puedes comprimirla en un archivo ZIP y enviársela por WhatsApp, correo, o subirla a GitHub Pages.
+1. **Comparte el proyecto**: Solo necesitas enviarles la carpeta completa del proyecto (`alquiler-canchas`), con sus carpetas `css` y `js`. Puedes comprimirla en un archivo ZIP y enviársela por WhatsApp, correo, o subirla a GitHub Pages.
 2. **Ingresar credenciales**: Tus compañeras solo deben abrir el archivo `index.html` en su computadora, hacer clic en **"Configurar Base de Datos"** y pegar la **misma URL** y **Legacy Anon Key** (`eyJ...`) que obtuviste en el Paso 3.
 3. ¡Todo se sincronizará automáticamente! Si una de ellas registra una reserva, la verás aparecer en tu pantalla al instante en tiempo real sin necesidad de recargar la página.
 

@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
-const L = require(path.join(__dirname, '..', 'academia-logica.js'));
+const L = require(path.join(__dirname, '..', 'js/academia-logica.js'));
 
 // En diciembre de 2026 el 16 cae miércoles. Grupo de lunes, miércoles y viernes.
 const GRUPO = { id: 'g1', deporte: 'natacion', nombre: 'Básico', dias: [1, 3, 5], hora_inicio: '16:00:00', hora_fin: '17:00:00' };

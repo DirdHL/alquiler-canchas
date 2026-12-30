@@ -5,26 +5,25 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Bungalows de Tomayquichua - Sistema de Reservas</title>
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Outfit:wght@300;400;500;600;700&display=swap"
-        rel="stylesheet">
-    <!-- Lucide Icons: versión fija a propósito (con @latest, un cambio de la librería puede romper el sistema sin aviso) -->
-    <script src="https://unpkg.com/lucide@1.93.0/dist/umd/lucide.min.js"></script>
-    <!-- FullCalendar CSS & JS -->
-    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/locales/es.global.min.js"></script>
-    <!-- Supabase JS CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <!-- ExcelJS CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-    <!-- Custom CSS -->
-    <link rel="stylesheet" href="style.css?v=202612180928">
-    <link rel="stylesheet" href="bungalows.css?v=202612180928">
-    <script>  
-        
+    <script>
+        // Va abriendo la conexión con la base de datos mientras se descarga el resto de la página
+        (function () {
+            var url = localStorage.getItem('canchapro_supabase_url');
+            if (!url) return;
+            var link = document.createElement('link');
+            link.rel = 'preconnect';
+            link.href = url;
+            link.crossOrigin = 'anonymous';
+            document.head.appendChild(link);
+        })();
+    </script>
+    <link rel="stylesheet" href="css/style.css?v=202612301504">
+    <link rel="stylesheet" href="css/bungalows.css?v=202612301504">
+    <!-- La letra se carga aparte: si demora, la página ya se ve con otra parecida -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Outfit:wght@300;400;500;600;700&display=swap" media="print" onload="this.media='all'">
+    <script>
         // Muestra los errores de JS en un aviso que no bloquea la pantalla (antes eran alert()).
         (function () {
             function showPageError(text) {
@@ -57,7 +56,7 @@
             });
         })();
     </script>
-</head>  
+</head>
 
 <body>
     <div class="app-container sidebar-collapsed">
@@ -77,24 +76,24 @@
                 </button>
             </div>
 
-            <div class="status-indicator-card">           
-                <div class="status-header">           
-                    <span class="status-dot disconnected" id="statusDot"></span>   
-                    <span class="status-text" id="statusText">Modo Sin Conexión (Local)</span>   
-                </div>    
-                <p class="status-desc" id="statusDesc">Accede con las credenciales de la base de datos para sincronizar   
-                    con los demás asesores.</p>      
-                <button class="btn btn-secondary btn-sm" id="btnOpenSettings">       
-                    <i data-lucide="database"></i> Ingresar Credenciales       
-                </button>   
-            </div>         
+            <div class="status-indicator-card">
+                <div class="status-header">
+                    <span class="status-dot disconnected" id="statusDot"></span>
+                    <span class="status-text" id="statusText">Modo Sin Conexión (Local)</span>
+                </div>
+                <p class="status-desc" id="statusDesc">Accede con las credenciales de la base de datos para sincronizar
+                    con los demás asesores.</p>
+                <button class="btn btn-secondary btn-sm" id="btnOpenSettings">
+                    <i data-lucide="database"></i> Ingresar Credenciales
+                </button>
+            </div>
 
             <nav class="nav-filters">
                 <h3>Opciones</h3>
                 <button class="btn btn-secondary btn-sm btn-sidebar-action" id="btnOpenHistory"
                     style="margin-bottom: 8px;">
                     <i data-lucide="history"></i> Historial de Cambios
-                </button>   
+                </button>
 
                 <h3>Otras Sedes</h3>
                 <a href="index.html" class="btn btn-secondary btn-sm btn-sidebar-action btn-canchas"
@@ -371,9 +370,9 @@
                 <div class="calendar-scroll-wrapper">
                     <div id="calendar"></div>
                 </div>
-            </div> 
+            </div>
         </main>
-    </div>   
+    </div>
 
     <!-- Booking Modal -->
     <div class="modal-backdrop" id="modalBooking">
@@ -384,7 +383,6 @@
             </div>
             <div class="modal-body">
                 <form id="formBooking" novalidate>
-                     <input type="hidden" id="bookingId">
 
                     <!-- Edición Grupal Toggle -->
                     <div id="groupEditToggleContainer" class="form-group"
@@ -404,7 +402,7 @@
 
 
                     <!-- Client Information -->
-                    <div class="form-group" id="groupClientInfo">
+                    <div class="form-group" id="groupClientInfo" style="display: block;">
                         <label for="bookingName">Nombre del Cliente *</label>
                         <div class="input-wrapper">
                             <i data-lucide="user"></i>
@@ -412,7 +410,7 @@
                         </div>
                     </div>
 
-                    <div class="form-row" id="rowClientDetails" style="grid-template-columns: 1fr;">
+                    <div class="form-row" id="rowClientDetails" style="display: flex;">
                         <div class="form-group">
                             <label for="bookingDni">DNI o RUC *</label>
                             <div class="doc-row">
@@ -527,16 +525,6 @@
                                 </label>
                             </div>
                         </div>
-                        <select id="bookingBungalow" required
-                            style="position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none;">
-                            <option value="">Seleccione...</option>
-                            <option value="1">Bungalow 1</option>
-                            <option value="2">Bungalow 2</option>
-                            <option value="3">Bungalow 3</option>
-                            <option value="4">Bungalow 4</option>
-                            <option value="5">Bungalow 5</option>
-                            <option value="6">Bungalow 6</option>
-                        </select>
                     </div>
 
                     <!-- Occupancy: Standard guests, Additional guests, free child under 7, and additional children -->
@@ -577,7 +565,7 @@
                     </div>
 
                     <!-- Extras: Hours and Cuatrimotos -->
-                    <div class="form-row" id="rowExtras" style="align-items: flex-end;">
+                    <div class="form-row" id="rowExtras" style="display: flex; align-items: flex-end;">
                         <div class="form-group" style="flex: 1; min-width: 0;">
                             <label for="bookingHorasAntes">Horas antes del ingreso</label>
                             <div class="input-wrapper">
@@ -640,13 +628,20 @@
                     </div>
 
                     <!-- Payment Information -->
-                    <div class="form-row" id="rowMedioPago">
+                    <div class="form-row" id="rowMedioPago" style="display: flex;">
                         <div class="form-group">
                             <label for="bookingSource">Medio de Contacto *</label>
                             <div class="input-wrapper">
                                 <i data-lucide="share-2"></i>
                                 <select id="bookingSource" required>
-                                    <!-- Se llena dinámicamente (medios base + tabla medios_contacto) -->
+                                    <option value="Facebook" selected>Facebook</option>
+                                    <option value="TikTok">TikTok</option>
+                                    <option value="Instagram">Instagram</option>
+                                    <option value="Estado WSP">Estado WSP</option>
+                                    <option value="Msg masivo">Msg masivo</option>
+                                    <option value="Cliente frecuente">Cliente frecuente</option>
+                                    <option value="Recomendación">Recomendación</option>
+                                    <option value="Afiche">Afiche</option>
                                 </select>
                             </div>
                         </div>
@@ -733,16 +728,6 @@
                         <div>
                             <span class="text-secondary" style="display: block;">Horas Extras:</span>
                             <span id="breakdownExtras" style="font-weight: 700; font-size: 15px;">S/. 0.00</span>
-                        </div>
-                        <div style="display: none; border-left: 1px solid rgba(245, 158, 11, 0.2); padding-left: 12px;">
-                            <span class="text-secondary" style="display: block;">Adelanto:</span>
-                            <span id="breakdownAdvance" style="font-weight: 700; font-size: 15px; color: #fbbf24;">S/.
-                                0.00</span>
-                        </div>
-                        <div style="display: none;">
-                            <span class="text-secondary" style="display: block;">Saldo Pendiente:</span>
-                            <span id="breakdownRemaining" style="font-weight: 700; font-size: 15px; color: #ef4444;">S/.
-                                0.00</span>
                         </div>
                     </div>
 
@@ -1027,16 +1012,13 @@
                 <div class="tab-content active" id="tab-report">
                     <!-- Period Filter -->
                     <div style="display: flex; gap: 8px; margin-bottom: 20px;">
-                        <button class="btn btn-secondary btn-sm filter-period-btn active" data-period="month"
-                            style="padding: 6px 16px; border-radius: var(--radius-sm); font-size: 13px; font-weight: 600; cursor: pointer; border: 1px solid var(--border-color); background: rgba(255, 255, 255, 0.05); color: var(--text-secondary); transition: all 0.2s;">
+                        <button class="btn btn-secondary btn-sm filter-period-btn active" data-period="month">
                             Mes Actual
                         </button>
-                        <button class="btn btn-secondary btn-sm filter-period-btn" data-period="week"
-                            style="padding: 6px 16px; border-radius: var(--radius-sm); font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid var(--border-color); background: none; color: var(--text-muted); transition: all 0.2s;">
+                        <button class="btn btn-secondary btn-sm filter-period-btn" data-period="week">
                             Semana Actual
                         </button>
-                        <button class="btn btn-secondary btn-sm filter-period-btn" data-period="day"
-                            style="padding: 6px 16px; border-radius: var(--radius-sm); font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid var(--border-color); background: none; color: var(--text-muted); transition: all 0.2s;">
+                        <button class="btn btn-secondary btn-sm filter-period-btn" data-period="day">
                             Día de Hoy
                         </button>
                     </div>
@@ -1143,7 +1125,7 @@
                     <p id="labelOccupancy" style="color: var(--text-secondary); margin-bottom: 16px;">Grado de ocupación
                         por cada Bungalow este mes:</p>
                     <div id="ocupacionContainer" style="display: flex; flex-direction: column; gap: 16px;">
-                        <!-- Se llenará dinámicamente con barras de progreso -->
+                        <!-- Se llena desde el código -->
                     </div>
                 </div>
 
@@ -1255,11 +1237,33 @@
         </div>
     </div>
 
-    <!-- Script triggers and main logic -->
-    <script src="bungalows.js?v=202612180928"></script>
-    <!-- Ajusta el calendario al abrir/cerrar el menú lateral (igual que en Canchas y Polideportivo) -->
-    <script src="canchas-ui.js?v=202612180928"></script>
-    <script src="aviso-nube.js?v=202612180928"></script>
+    <!-- Librerías: versión fija a propósito (con @latest, un cambio de la librería puede romper el sistema sin aviso) -->
+    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.11/locales/es.global.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.min.js"></script>
+    <!-- Código de la página. El orden importa. La librería de Excel se descarga solo cuando alguien pide un reporte. -->
+    <script src="js/comun.js?v=202612301504"></script>
+    <script src="js/iconos.js?v=202612301504"></script>
+    <script src="js/nube.js?v=202612301504"></script>
+    <script src="js/historial.js?v=202612301504"></script>
+    <script src="js/excel.js?v=202612301504"></script>
+    <script src="js/estadisticas.js?v=202612301504"></script>
+    <script src="js/documento-cliente.js?v=202612301504"></script>
+    <script src="js/bungalows/base.js?v=202612301504"></script>
+    <script src="js/bungalows/registros.js?v=202612301504"></script>
+    <script src="js/bungalows/precios.js?v=202612301504"></script>
+    <script src="js/bungalows/nube.js?v=202612301504"></script>
+    <script src="js/bungalows/asesores.js?v=202612301504"></script>
+    <script src="js/bungalows/vino.js?v=202612301504"></script>
+    <script src="js/bungalows/reserva.js?v=202612301504"></script>
+    <script src="js/bungalows/guardar.js?v=202612301504"></script>
+    <script src="js/bungalows/bloqueos.js?v=202612301504"></script>
+    <script src="js/bungalows/calendario.js?v=202612301504"></script>
+    <script src="js/bungalows/reportes.js?v=202612301504"></script>
+    <script src="js/bungalows/excel.js?v=202612301504"></script>
+    <script src="js/ajuste-calendario.js?v=202612301504"></script>
+    <script src="js/medios-contacto.js?v=202612301504"></script>
+    <script src="js/aviso-nube.js?v=202612301504"></script>
 </body>
 
 </html>

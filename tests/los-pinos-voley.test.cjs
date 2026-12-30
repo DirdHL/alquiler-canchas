@@ -10,7 +10,7 @@ const booking = (id, court, sport, start, end, extra = {}) => ({
 });
 
 function pinos(events = [], storage = new Map()) {
-    const h = canchasHarness('app.js', 'index.html', storage);
+    const h = canchasHarness('index.html', storage);
     h.context.seed = events;
     h.run('allEvents = seed');
     return h;
@@ -116,7 +116,7 @@ test('el cruce de medianoche se respeta con dos vóley', () => {
 test('el buscador de disponibilidad muestra el espacio libre de vóley', () => {
     const h = pinos([booking('a', 'Pequeña', 'Vóley', '16:00', '17:00')]);
     h.elements.get('checkCourtDate').value = DATE;
-    h.run('setCheckerCourtStartTime("16:00"); setCheckerCourtEndTime("17:00")');
+    h.run('checkerStartTimeInput.value = "16:00"; checkerEndTimeInput.value = "17:00"');
 
     h.elements.get('checkCourtSport').value = 'Vóley';
     h.run('updateCourtAvailabilityChecker()');

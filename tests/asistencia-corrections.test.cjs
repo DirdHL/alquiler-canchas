@@ -68,7 +68,7 @@ test('las observaciones muestran el texto del usuario sin metadatos del horario'
 
 test('seleccionar un trabajador sin conexión mantiene deshabilitada la marcación', () => {
     const h=harness();
-    h.run('dbMode="supabase"; loadWorkersAndSchedules.verified=true; loadAttendanceRecords.verified=false; handleWorkerChange();');
+    h.run('dbMode="supabase"; cloudState.workersVerified=true; cloudState.recordsVerified=false; handleWorkerChange();');
     assert.equal(h.el('btnToggleAttendance').disabled,true);
     assert.equal(h.el('btnPunchText').textContent,'Esperando conexión');
 });

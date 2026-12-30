@@ -5,16 +5,24 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sport Victoria (Los Pinos) - Sistema de Alquiler de Canchas</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <script src="https://unpkg.com/lucide@1.93.0/dist/umd/lucide.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/locales/es.global.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-    <link rel="stylesheet" href="style.css?v=202612180928">
-    <link rel="stylesheet" href="canchas-ui.css?v=202612180928">
+    <script>
+        // Va abriendo la conexión con la base de datos mientras se descarga el resto de la página
+        (function () {
+            var url = localStorage.getItem('canchapro_supabase_url');
+            if (!url) return;
+            var link = document.createElement('link');
+            link.rel = 'preconnect';
+            link.href = url;
+            link.crossOrigin = 'anonymous';
+            document.head.appendChild(link);
+        })();
+    </script>
+    <link rel="stylesheet" href="css/style.css?v=202612301504">
+    <link rel="stylesheet" href="css/canchas-ui.css?v=202612301504">
+    <!-- La letra se carga aparte: si demora, la página ya se ve con otra parecida -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" media="print" onload="this.media='all'">
     <script>
         window.addEventListener('error', function (e) {
             alert('⛔ ERROR JS EN LA PÁGINA ⛔\nArchivo: ' + e.filename + '\nLínea: ' + e.lineno + '\nMensaje: ' + e.message);
@@ -79,7 +87,7 @@
                     style="text-decoration: none; display: flex; align-items: center; gap: 8px; margin-top: 8px;">
                     <i data-lucide="lollipop" style="width: 16px; height: 16px;"></i> Carritos e inflables
                 </a>
-            
+
                 <a href="brisas.html" class="btn btn-secondary btn-sm btn-sidebar-action btn-brisas"
                     style="text-decoration: none; display: flex; align-items: center; gap: 8px; margin-top: 8px;">
                     <i data-lucide="map" style="width: 16px; height: 16px;"></i> Sport Victoria (Las Brisas)
@@ -133,7 +141,7 @@
                 <p class="footer-note">Desarrollado por Rogger Dird Huaicama Lacerna</p>
             </footer>
         </aside>
-   
+
         <main class="main-content">
             <header class="app-header">
                 <div class="header-left">
@@ -274,9 +282,9 @@
                     </div>
                 </div>
 
-    
+
                 <div class="checker-results-grid" id="checkerCourtResultsGrid">
-    
+
                 </div>
             </div>
 
@@ -1269,11 +1277,25 @@ ALTER PUBLICATION supabase_realtime ADD TABLE reservas, historial;
         </div>
     </div>
 
-    <!-- Custom JS -->
-    <script src="app.js?v=202612180928"></script>
-    <script src="canchas-ui.js?v=202612180928"></script>
-    <script src="medios-contacto.js?v=202612180928"></script>
-    <script src="aviso-nube.js?v=202612180928"></script>
+    <!-- Librerías: versión fija a propósito (con @latest, un cambio de la librería puede romper el sistema sin aviso) -->
+    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.11/locales/es.global.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.min.js"></script>
+    <!-- Código de la página. El orden importa. La librería de Excel se descarga solo cuando alguien pide un reporte. -->
+    <script src="js/comun.js?v=202612301504"></script>
+    <script src="js/iconos.js?v=202612301504"></script>
+    <script src="js/nube.js?v=202612301504"></script>
+    <script src="js/historial.js?v=202612301504"></script>
+    <script src="js/excel.js?v=202612301504"></script>
+    <script src="js/canchas/base.js?v=202612301504"></script>
+    <script src="js/canchas/nube.js?v=202612301504"></script>
+    <script src="js/canchas/reserva.js?v=202612301504"></script>
+    <script src="js/canchas/calendario.js?v=202612301504"></script>
+    <script src="js/canchas/reportes.js?v=202612301504"></script>
+    <script src="js/canchas/excel.js?v=202612301504"></script>
+    <script src="js/canchas/los-pinos.js?v=202612301504"></script>
+    <script src="js/ajuste-calendario.js?v=202612301504"></script>
+    <script src="js/medios-contacto.js?v=202612301504"></script>
+    <script src="js/aviso-nube.js?v=202612301504"></script>
 </body>
 </html>
-

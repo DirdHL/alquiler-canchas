@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
-
-<head>
+ 
+   <head>  
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Nuevo Horizonte - Control de Asistencias</title>
@@ -9,21 +9,21 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
-        href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Outfit:wght@300;400;500;600;700;800&display=swap"
+         href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Outfit:wght@300;400;500;600;700;800&display=swap"
         rel="stylesheet">
     <!-- Lucide Icons: versión fija a propósito (con @latest, un cambio de la librería puede romper el sistema sin aviso) -->
     <script src="https://unpkg.com/lucide@1.93.0/dist/umd/lucide.min.js"></script>
     <!-- Supabase JS CDN -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- ExcelJS CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-    <!-- Custom CSS -->
-    <link rel="stylesheet" href="style.css?v=202612180928">
-    <link rel="stylesheet" href="asistencia.css?v=202612180928">
-</head>
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>  
+    <!-- Custom CSS -->   
+    <link rel="stylesheet" href="style.css?v=202612180928">  
+    <link rel="stylesheet" href="asistencia.css?v=202612180928">  
+   </head>  
 
-<body>
-    <!-- Pink Sunrise & Rainbow Decorative Backgrounds -->
+<body>  
+   <!-- Pink Sunrise & Rainbow Decorative Backgrounds -->
     <div class="sun-decoration-bg"></div>
     <div class="rainbow-decoration-bg"></div>
     <div style="width: 100%; min-height: 100vh; display: flex; flex-direction: column;">
@@ -56,15 +56,15 @@
                         <span>➕ Agregar Trabajador</span>
                     </button>
                     <!-- Register Holiday / Leave -->
-                    <button class="btn btn-secondary" id="btnAdminActions"
-                        style="border-color: #a855f7; color: #a855f7; background: rgba(168, 85, 247, 0.08);">
+                    <button class="btn btn-secondary" id="btnAdminActions" 
+                        style="border-color: #a855f7; color: #a855f7; background: rgba(168, 85, 247, 0.08);">  
                         <i data-lucide="gift"></i>
                         <span>Feriado / Permiso</span>
                     </button>
                 </div>
-            </header>
-            <main>
+        </header>
 
+      <main>  
             <!-- Dashboard Layout Grid -->
             <div class="attendance-layout" id="attendanceLayout">
                 <!-- Left Column: Clock & Attendance Puncher -->
@@ -236,33 +236,33 @@
                                 <div class="metric-val" id="metricOwedHours">0:00</div>
                                 <div class="metric-lbl">Horas Debidas</div>
                             </div>
+ 
+                            <!-- 5. Horas Extras (Verde) -->   
+                            <div class="metric-card metric-extra">  
+                                <div class="metric-icon">🟢</div>  
+                                <div class="metric-val" id="metricExtraHours">0:00</div>  
+                                <div class="metric-lbl">Horas Extras</div>  
+                            </div>  
+                        </div>      
 
-                            <!-- 5. Horas Extras (Verde) -->
-                            <div class="metric-card metric-extra">
-                                <div class="metric-icon">🟢</div>
-                                <div class="metric-val" id="metricExtraHours">0:00</div>
-                                <div class="metric-lbl">Horas Extras</div>
-                            </div>
-                        </div>
-
-                        <!-- Dedicated Faltas / Ausencias Section ("Cuadro de Faltas") -->
-                        <div class="worker-absences-card" id="workerAbsencesCard" style="display: none;">
-                            <div class="absences-card-header">
-                                <div style="display: flex; align-items: center; gap: 8px;">
-                                    <span class="absences-badge-icon">🚨</span>
-                                    <div>
-                                        <strong style="color: #b91c1c; font-size: 13.5px;"
-                                            id="absencesCardTitle">Faltas y ausencias del mes</strong>
-                                        <small style="color: #991b1b; display: block; font-size: 11px;">Historial de días ausentes,
-                                            incluidos los justificados</small>
-                                    </div>
-                                </div>
-                                <span class="badge-absences-count" id="badgeAbsencesCount">0</span>
-                            </div>
-                            <div class="absences-list" id="absencesListContainer">
-                                <!-- Populated dynamically -->
-                            </div>
-                        </div>
+                        <!-- Dedicated Faltas / Ausencias Section ("Cuadro de Faltas") --> 
+                        <div class="worker-absences-card" id="workerAbsencesCard" style="display: none;"> 
+                            <div class="absences-card-header"> 
+                                <div style="display: flex; align-items: center; gap: 8px;"> 
+                                    <span class="absences-badge-icon">🚨</span> 
+                                    <div> 
+                                        <strong style="color: #b91c1c; font-size: 13.5px;" 
+                                            id="absencesCardTitle">Faltas y ausencias del mes</strong> 
+                                        <small style="color: #991b1b; display: block; font-size: 11px;">Historial de días ausentes, 
+                                            incluidos los justificados</small> 
+                                    </div> 
+                                </div> 
+                                <span class="badge-absences-count" id="badgeAbsencesCount">0</span> 
+                            </div> 
+                            <div class="absences-list" id="absencesListContainer"> 
+                                <!-- Populated dynamically --> 
+                            </div> 
+                        </div> 
 
                         <!-- Justified Hours Card (Morado) -->
                         <div class="justified-banner-card">
@@ -319,14 +319,14 @@
                     </div>
                 </div>
 
-                <!-- Filters Bar -->
-                <div class="filter-bar">
-                    <div class="filter-input-group">
-                        <label for="filterEmployee">Colaborador</label>
-                        <select id="filterEmployee">
-                            <option value="todos">Todos los trabajadores</option>
-                        </select>
-                    </div>
+                <!-- Filters Bar --> 
+                <div class="filter-bar"> 
+                    <div class="filter-input-group"> 
+                        <label for="filterEmployee">Colaborador</label> 
+                        <select id="filterEmployee"> 
+                            <option value="todos">Todos los trabajadores</option> 
+                        </select> 
+                    </div> 
 
                     <div class="filter-input-group">
                         <label for="filterMonth">Mes de Registro</label>
@@ -545,38 +545,37 @@
 
                     <!-- STEP 2: HORARIO SEMANAL LUNES A SÁBADO (6:00 AM A 11:00 PM) -->
                     <div class="wizard-page" id="wizardPage2">
-                        <p
-                            style="font-size: 13px; color: var(--text-secondary); margin-bottom: 12px; line-height: 1.4;">
+                        <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 12px; line-height: 1.4;">
                             Establece las horas de ingreso y salida. Si no trabaja un día, desmarca la casilla.
                             La casilla <strong>¿Almorzará?</strong> resta automáticamente 1 hora de descanso.
                         </p>
 
-                        <!-- Schedule rows for Monday to Saturday -->
-                        <div class="schedule-days-container" id="scheduleDaysContainer">
-                            <!-- Monday -->
-                            <div class="schedule-day-card" data-day="lunes">
-                                <div class="day-toggle-col">
-                                    <label class="custom-checkbox-container">
-                                        <input type="checkbox" class="day-active-cb" checked>
-                                        <span class="checkmark"></span>
-                                        <strong class="day-name">Lunes</strong>
-                                    </label>
-                                </div>
-                                <div class="day-inputs-col">
-                                    <div class="time-range-group">
-                                        <input type="time" class="time-in" value="08:00" min="06:00" max="23:00">
-                                        <span class="to-sep">a</span>
-                                        <input type="time" class="time-out" value="18:00" min="06:00" max="23:00">
-                                    </div>
-                                    <label class="lunch-cb-label">
-                                        <input type="checkbox" class="lunch-cb" checked>
-                                        <span>🍴 ¿Almorzará? (1h)</span>
-                                    </label>
-                                </div>
-                                <div class="day-calc-col">
-                                    <span class="day-calc-hours">9h 00m</span>
-                                </div>
-                            </div>
+                        <!-- Schedule rows for Monday to Saturday -->    
+                        <div class="schedule-days-container" id="scheduleDaysContainer">   
+                            <!-- Monday -->  
+                            <div class="schedule-day-card" data-day="lunes">    
+                                <div class="day-toggle-col">   
+                                    <label class="custom-checkbox-container">  
+                                        <input type="checkbox" class="day-active-cb" checked>  
+                                        <span class="checkmark"></span>   
+                                        <strong class="day-name">Lunes</strong>   
+                                    </label>  
+                                </div>   
+                                <div class="day-inputs-col">   
+                                    <div class="time-range-group">   
+                                        <input type="time" class="time-in" value="08:00" min="06:00" max="23:00">  
+                                        <span class="to-sep">a</span>   
+                                        <input type="time" class="time-out" value="18:00" min="06:00" max="23:00">  
+                                    </div>   
+                                    <label class="lunch-cb-label">    
+                                        <input type="checkbox" class="lunch-cb" checked>   
+                                        <span>🍴 ¿Almorzará? (1h)</span>    
+                                    </label>   
+                                </div>  
+                                <div class="day-calc-col">   
+                                    <span class="day-calc-hours">9h 00m</span>  
+                                </div>  
+                            </div>   
 
                             <!-- Tuesday -->
                             <div class="schedule-day-card" data-day="martes">
@@ -584,7 +583,7 @@
                                     <label class="custom-checkbox-container">
                                         <input type="checkbox" class="day-active-cb" checked>
                                         <span class="checkmark"></span>
-                                        <strong class="day-name">Martes</strong>
+                                        <strong class="day-name">Martes</strong> 
                                     </label>
                                 </div>
                                 <div class="day-inputs-col">
@@ -618,7 +617,7 @@
                                         <span class="to-sep">a</span>
                                         <input type="time" class="time-out" value="18:00" min="06:00" max="23:00">
                                     </div>
-                                    <label class="lunch-cb-label">
+                                    <label class="lunch-cb-label">   
                                         <input type="checkbox" class="lunch-cb" checked>
                                         <span>🍴 ¿Almorzará? (1h)</span>
                                     </label>
@@ -936,7 +935,7 @@
                     </form>
                 </div>
             </div>
-        </div>
+        </div>  
 
         <div class="modal-backdrop" id="modalConfirmAction" aria-hidden="true" inert>
             <div class="modal-card modal-sm" style="max-width: 380px; text-align: center;" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle" aria-describedby="confirmModalText" tabindex="-1">
@@ -952,7 +951,7 @@
                         style="flex: 1; background: #ef4444; border-color: #ef4444;">Eliminar</button>
                 </div>
             </div>
-        </div> 
+        </div>
 
         <!-- ========================================================================= -->
         <!-- MODAL: CREDENCIALES DE LA BASE DE DATOS (mismas que Sport Victoria)       -->
@@ -1005,7 +1004,7 @@
                 </div>
             </div>
         </div>
-
+-
         <!-- ========================================================================= -->
         <!-- MODAL: REDUCIR DEUDA                                                      -->
         <!-- ========================================================================= -->
@@ -1040,7 +1039,6 @@
                                 </div>
                             </div>
                         </div>
-
                         <div class="form-group">
                             <label for="reduceDebtNotes">Motivo / Observación</label>
                             <div class="input-wrapper">
@@ -1048,17 +1046,17 @@
                                 <input type="text" id="reduceDebtNotes" placeholder="Ej. Compensación por trabajo extra">
                             </div>
                         </div>
-
                         <div class="modal-actions" style="margin-top: 18px;">
                             <button type="submit" class="btn btn-primary" style="width: 100%; background: #f59e0b; border-color: #f59e0b;">
                                 Confirmar Reducción de Deuda
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-    </div>
+                            </button>  
+                        </div>  
+                    </form>  
+                </div>  
+            </div>   
+        </div>  
+    </div> 
+
         <!-- Main Javascript Logic -->
         <script src="asistencia.js?v=202612180928"></script>
         <script src="aviso-nube.js?v=202612180928"></script>

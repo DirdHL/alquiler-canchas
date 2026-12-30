@@ -1,0 +1,2047 @@
+/* =============================================================
+   Bungalows Booking System Stylesheet - Tomayquichua Theme Style
+   Theme: Nature Warm Cream, Forest Green & Sandy-Gold accents
+   ============================================================= */
+
+:root {
+    /* Color Palette */
+    --bg-primary: #fbf9f3;
+    /* Warm Cream / Sand Paper */
+    --bg-secondary: #f2ebe0;
+    /* Slightly darker warm cream */
+    --bg-card: #ffffff;
+    /* Solid white cards */
+    --border-color: #dfd5c4;
+    /* Soft sand-gold border */
+
+    --text-primary: #19321f;
+    /* Deep Forest Green (almost black) */
+    --text-secondary: #5e5142;
+    /* Warm Walnut Brown */
+    --text-muted: #8e7d69;
+    /* Earthy beige-brown */
+
+    --primary: #1c3d25;
+    /* Majestic Forest Green */
+    --primary-hover: #122919;
+    --primary-glow: rgba(28, 61, 37, 0.12);
+
+    --accent: #a4763c;
+    /* Warm Sandy-Gold */
+    --accent-hover: #8f622f;
+    --danger: #9c2a2a;
+    /* Earthy crimson red */
+    --danger-hover: #7d2020;
+
+    --font-sans: 'Outfit', sans-serif;
+    --font-serif: 'Playfair Display', serif;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --radius-xl: 20px;
+
+    --transition-smooth: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    --blur-strength: 8px;
+}
+
+/* Base Body Styles */
+body {
+    background: radial-gradient(circle at 50% 0%, #faf6ec 0%, #f1e9db 70%) !important;
+    color: var(--text-primary) !important;
+    font-family: var(--font-sans) !important;
+}
+
+/* App Layout */
+.app-container {
+    background-color: var(--bg-primary);
+}
+
+/* Sidebar Styles Overrides (Nature Style) */
+.sidebar {
+    background: #f2ebe0 !important;
+    border-right: 1px solid var(--border-color) !important;
+    backdrop-filter: none !important;
+    box-shadow: 2px 0 12px rgba(62, 53, 43, 0.04) !important;
+}
+
+/* Sidebar Headings */
+.sidebar h2 {
+    font-family: var(--font-serif) !important;
+    font-weight: 700 !important;
+    color: var(--primary) !important;
+    font-size: 21px !important;
+    letter-spacing: -0.2px !important;
+}
+
+.sidebar h2 span {
+    font-family: var(--font-sans) !important;
+    font-weight: 300 !important;
+    color: var(--accent) !important;
+    font-size: 0.9em;
+    display: inline-block;
+    margin-left: 3px;
+}
+
+.logo-area h2 .logo-subtitle {
+    font-family: var(--font-sans) !important;
+    background: rgba(164, 118, 60, 0.12) !important;
+    border: 1px solid rgba(164, 118, 60, 0.3) !important;
+    color: var(--accent) !important;
+    box-shadow: none !important;
+}
+
+.logo-icon {
+    color: var(--primary) !important;
+}
+
+/* Status indicator card */
+.status-indicator-card {
+    background: rgba(255, 255, 255, 0.5) !important;
+    border: 1px solid var(--border-color) !important;
+}
+
+.status-dot.disconnected {
+    background-color: var(--accent) !important;
+    color: var(--accent) !important;
+}
+
+.status-desc {
+    color: var(--text-secondary) !important;
+}
+
+.btn-secondary {
+    background: #ffffff !important;
+    color: var(--text-primary) !important;
+    border: 1px solid var(--border-color) !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.btn-secondary:hover {
+    background: #fdfbf7 !important;
+    border-color: var(--accent) !important;
+    color: var(--accent) !important;
+}
+
+/* Sidebar Nav links */
+.nav-filters h3 {
+    color: var(--text-muted) !important;
+    font-weight: 700 !important;
+    font-size: 11px !important;
+    border-bottom: 1px solid rgba(223, 213, 196, 0.5);
+    padding-bottom: 4px;
+    margin-top: 10px;
+}
+
+/* Sidebar action buttons */
+.btn-sidebar-action {
+    background: rgba(255, 255, 255, 0.5);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-color);
+}
+
+.btn-sidebar-action:hover {
+    background: #ffffff;
+    color: var(--primary);
+    border-color: var(--primary);
+    transform: translateY(-1px);
+}
+
+/* Stats and user profile card in sidebar */
+.stats-card {
+    background: rgba(255, 255, 255, 0.5) !important;
+    border: 1px solid var(--border-color) !important;
+}
+
+.stats-card h3 {
+    color: var(--text-secondary) !important;
+    font-family: var(--font-serif) !important;
+    font-size: 14px !important;
+    border-bottom: 1px dotted var(--border-color);
+    padding-bottom: 4px;
+}
+
+.stat-item {
+    border-bottom: 1px solid rgba(223, 213, 196, 0.3) !important;
+}
+
+.stat-label {
+    color: var(--text-muted) !important;
+}
+
+.stat-value {
+    color: var(--text-primary) !important;
+}
+
+.user-profile-card {
+    background: rgba(255, 255, 255, 0.6) !important;
+    border: 1px solid var(--border-color) !important;
+}
+
+.user-name {
+    color: var(--text-primary) !important;
+}
+
+.user-label {
+    color: var(--text-muted) !important;
+}
+
+/* =============================================================
+   Main Content Area
+   ============================================================= */
+.main-content {
+    background: radial-gradient(circle at 50% 0%, #FAF6EE 0%, #F5EFEB 100%) !important;
+    padding: 30px 40px !important;
+}
+
+.app-header h1 {
+    font-family: var(--font-serif) !important;
+    font-weight: 700 !important;
+    color: var(--primary) !important;
+    font-size: 32px !important;
+    letter-spacing: -0.5px;
+    position: relative;
+}
+
+.app-header h1::after {
+    content: '';
+    display: block;
+    width: 60px;
+    height: 2px;
+    background: var(--accent);
+    margin-top: 6px;
+}
+
+.app-header p {
+    color: var(--text-secondary) !important;
+    font-size: 14px !important;
+    margin-top: 4px;
+}
+
+/* Primary Nature Button styling */
+.btn-primary {
+    background: var(--primary) !important;
+    color: #ffffff !important;
+    border: 1px solid var(--primary) !important;
+    border-radius: var(--radius-md) !important;
+    font-family: var(--font-sans) !important;
+    font-weight: 600 !important;
+    box-shadow: 0 4px 10px rgba(28, 61, 37, 0.15) !important;
+}
+
+.btn-primary:hover {
+    background: var(--primary-hover) !important;
+    border-color: var(--primary-hover) !important;
+    transform: translateY(-1.5px);
+    box-shadow: 0 6px 14px rgba(28, 61, 37, 0.25) !important;
+}
+
+/* =============================================================
+   Calendar Container (Clean Light Theme)
+   ============================================================= */
+.calendar-card {
+    background: var(--bg-card) !important;
+    border: 1px solid var(--border-color) !important;
+    border-radius: var(--radius-lg) !important;
+    box-shadow: 0 8px 30px rgba(62, 53, 43, 0.05) !important;
+    color: var(--text-primary) !important;
+    padding: 24px !important;
+}
+
+/* FullCalendar styling overrides */
+.fc {
+    --fc-page-bg-color: #ffffff !important;
+    --fc-neutral-bg-color: #faf8f5 !important;
+    --fc-today-bg-color: rgba(164, 118, 60, 0.06) !important;
+    --fc-border-color: #bcae97 !important;
+}
+
+.fc-theme-standard td,
+.fc-theme-standard th {
+    border: 1px solid #bcae97 !important;
+}
+
+.fc th {
+    background-color: var(--primary) !important;
+    color: #ffffff !important;
+    font-family: var(--font-sans) !important;
+    font-weight: 600 !important;
+    text-transform: uppercase !important;
+    font-size: 13px !important;
+    padding: 10px 0 !important;
+}
+
+.fc .fc-daygrid-day-number {
+    color: var(--text-secondary) !important;
+    font-family: var(--font-sans) !important;
+    font-weight: 600 !important;
+    padding: 6px !important;
+}
+
+.fc .fc-daygrid-day.fc-day-today .fc-daygrid-day-number {
+    color: var(--accent) !important;
+    font-weight: 700 !important;
+    background: rgba(164, 118, 60, 0.1) !important;
+    border-radius: 4px;
+    padding: 2px 6px;
+    margin: 4px;
+}
+
+/* Today column cell highlights */
+.fc .fc-col-header-cell.fc-day-today {
+    background: var(--primary-hover) !important;
+    border-bottom: 2px solid var(--accent) !important;
+}
+
+.fc .fc-col-header-cell.fc-day-today a {
+    color: #ffffff !important;
+}
+
+/* Navigation headers toolbar */
+.fc .fc-toolbar-title {
+    font-family: var(--font-serif) !important;
+    color: var(--primary) !important;
+    font-weight: 700 !important;
+    font-size: 22px !important;
+}
+
+.fc .fc-button-primary {
+    background: #ffffff !important;
+    border: 1px solid var(--border-color) !important;
+    color: var(--text-primary) !important;
+    font-family: var(--font-sans) !important;
+    font-weight: 600 !important;
+}
+
+.fc .fc-button-primary:hover {
+    background: #faf6ee !important;
+    border-color: var(--accent) !important;
+    color: var(--accent) !important;
+}
+
+.fc .fc-button-primary:not(:disabled).fc-button-active {
+    background: var(--primary) !important;
+    border-color: var(--primary) !important;
+    color: #ffffff !important;
+}
+
+/* Custom Calendar Event Blocks (Rustic organic look) */
+.fc-event {
+    border-radius: 5px !important;
+    padding: 4px 6px !important;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1) !important;
+    white-space: normal !important;
+}
+
+.fc-event-main {
+    color: #ffffff !important;
+    font-weight: 500 !important;
+    font-size: 11px !important;
+    white-space: normal !important;
+    overflow: visible !important;
+}
+
+/* Multi-line Event Card Inside Calendar */
+.fc-event-custom-card {
+    width: 100%;
+    color: #ffffff;
+    line-height: 1.3;
+}
+
+.fc-event-custom-card.multi-line {
+    white-space: normal !important;
+    word-break: break-word;
+    padding: 2px 0;
+}
+
+.fc-event-custom-card .fc-event-line-1 {
+    font-weight: 700;
+    font-size: 11.5px;
+    color: #ffffff;
+    margin-bottom: 2px;
+}
+
+.fc-event-custom-card .fc-event-line-2 {
+    font-weight: 600;
+    font-size: 10.5px;
+    opacity: 0.95;
+}
+
+.fc-event-custom-card .fc-event-line-3 {
+    font-weight: 600;
+    font-size: 10px;
+    opacity: 0.95;
+    margin-top: 1px;
+}
+
+.fc-event-custom-card.compact .fc-event-line-compact {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11px;
+}
+
+/* =============================================================
+   Colores Originales por Bungalow (B1 a B6 y Bloqueo)
+   ============================================================= */
+
+/* Bungalow 1 - Verde Césped / Grass Green */
+.event-bungalow-1 {
+    background: linear-gradient(135deg, #43a047, #2e7d32) !important;
+    border-color: #1b5e20 !important;
+    color: #ffffff !important;
+}
+
+/* Bungalow 2 - Naranja Arcilla / Clay Orange */
+.event-bungalow-2 {
+    background: linear-gradient(135deg, #e67e22, #d35400) !important;
+    border-color: #a04000 !important;
+    color: #ffffff !important;
+}
+
+/* Bungalow 3 - Azul Cielo / Sky Blue */
+.event-bungalow-3 {
+    background: linear-gradient(135deg, #3498db, #1f618d) !important;
+    border-color: #154360 !important;
+    color: #ffffff !important;
+}
+
+/* Bungalow 4 - Rojo Hibisco / Hibiscus Red */
+.event-bungalow-4 {
+    background: linear-gradient(135deg, #e74c3c, #c0392b) !important;
+    border-color: #922b21 !important;
+    color: #ffffff !important;
+}
+
+/* Bungalow 5 - Púrpura Lavanda / Lavender Purple */
+.event-bungalow-5 {
+    background: linear-gradient(135deg, #af7ac5, #8e44ad) !important;
+    border-color: #6c3483 !important;
+    color: #ffffff !important;
+}
+
+/* Bungalow 6 - Turquesa Eucalipto / Eucalyptus Teal */
+.event-bungalow-6 {
+    background: linear-gradient(135deg, #1abc9c, #16a085) !important;
+    border-color: #0e6251 !important;
+    color: #ffffff !important;
+}
+
+/* Bloqueado / Mantenimiento - Gris Neutro */
+.event-bungalow-blocked {
+    background: linear-gradient(135deg, #78716c, #57534e) !important;
+    border-color: #44403c !important;
+    color: #ffffff !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+}
+
+/* =============================================================
+   Reglas de Ocupación Visual (Medio Día vs Cuadro Completo)
+   ============================================================= */
+
+/* Día y Noche: Ocupa la 2da mitad del cuadro en el día de ingreso (desde 3:00 PM) */
+.fc-daygrid-event.event-horario-dianoche.fc-event-start:not(.fc-event-end) {
+    border-top-left-radius: 4px !important;
+    border-bottom-left-radius: 4px !important;
+}
+
+/* Día y Noche: Ocupa la 1ra mitad del cuadro en el día de salida (hasta 12:00 PM) */
+.fc-daygrid-event.event-horario-dianoche.fc-event-end:not(.fc-event-start) {
+    border-top-right-radius: 4px !important;
+    border-bottom-right-radius: 4px !important;
+}
+
+/* =============================================================
+   Indicador de Turno / Horario (Línea lateral al costado del evento)
+   ============================================================= */
+
+/* 1. Full Day - Línea lateral Amarilla / Ámbar Solar */
+.fc-daygrid-event.event-horario-fullday {
+    border-left: 5px solid #fbbf24 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    width: auto !important;
+}
+
+/* 2. Día y Noche - Línea lateral Celeste Noche */
+.fc-daygrid-event.event-horario-dianoche {
+    border-left: 5px solid #38bdf8 !important;
+}
+
+/* 3. Horario Extendido - Línea lateral Fucsia / Violeta Neón */
+.fc-daygrid-event.event-horario-extendido {
+    border-left: 5px solid #e879f9 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    width: auto !important;
+}
+
+/* 4. Bloqueado - Línea lateral Gris */
+.fc-daygrid-event.event-bungalow-blocked {
+    border-left: 5px solid #94a3b8 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    width: auto !important;
+}
+
+/* =============================================================
+   Cartel de Aviso Destacado para Asesoras (Rojo / Atención)
+   ============================================================= */
+.advisors-update-alert {
+    background: linear-gradient(135deg, #fff5f5, #fee2e2);
+    border: 2px solid #ef4444;
+    border-radius: var(--radius-md);
+    padding: 14px 18px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    box-shadow: 0 4px 14px rgba(239, 68, 68, 0.15);
+    position: relative;
+    animation: alertPulse 2.5s infinite alternate ease-in-out;
+}
+
+@keyframes alertPulse {
+    0% {
+        box-shadow: 0 4px 14px rgba(239, 68, 68, 0.15);
+        border-color: #ef4444;
+    }
+    100% {
+        box-shadow: 0 6px 20px rgba(239, 68, 68, 0.28);
+        border-color: #dc2626;
+    }
+}
+
+.alert-icon-box {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: #ef4444;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 2px 8px rgba(239, 68, 68, 0.4);
+}
+
+.alert-icon-box svg {
+    width: 22px;
+    height: 22px;
+}
+
+.alert-content-box {
+    flex: 1;
+    color: #991b1b;
+}
+
+.alert-headline {
+    font-size: 15px;
+    font-weight: 800;
+    color: #b91c1c;
+    letter-spacing: 0.2px;
+}
+
+.alert-text {
+    font-size: 13px;
+    margin: 4px 0 6px 0;
+    line-height: 1.45;
+    color: #7f1d1d;
+}
+
+/* =============================================================
+   Aviso de Sugerencia Móvil (Girar Pantalla a Horizontal)
+   ============================================================= */
+.mobile-orientation-alert {
+    background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 50%, #fef08a 100%);
+    border: 1.5px solid #f59e0b;
+    border-radius: var(--radius-md);
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-shadow: 0 4px 15px rgba(245, 158, 11, 0.18);
+    position: relative;
+    animation: alertSlideDown 0.35s ease-out;
+}
+
+@media (min-width: 851px) {
+    .mobile-orientation-alert {
+        display: none !important;
+    }
+}
+
+@media (orientation: landscape) {
+    .mobile-orientation-alert {
+        display: none !important;
+    }
+}
+
+@keyframes alertSlideDown {
+    from {
+        opacity: 0;
+        transform: translateY(-8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.mobile-alert-icon-box {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #d97706;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 2px 8px rgba(217, 119, 6, 0.35);
+}
+
+.mobile-alert-icon-box svg,
+.mobile-alert-icon-box i {
+    width: 18px;
+    height: 18px;
+    animation: rotatePhoneAnim 3.5s infinite ease-in-out;
+}
+
+@keyframes rotatePhoneAnim {
+    0%, 20% {
+        transform: rotate(0deg);
+    }
+    40%, 70% {
+        transform: rotate(90deg);
+    }
+    90%, 100% {
+        transform: rotate(0deg);
+    }
+}
+
+.mobile-alert-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.mobile-alert-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #92400e;
+    margin-bottom: 2px;
+    flex-wrap: wrap;
+}
+
+.mobile-alert-badge {
+    font-size: 9.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    background: rgba(217, 119, 6, 0.18);
+    border: 1px solid rgba(217, 119, 6, 0.35);
+    color: #b45309;
+    padding: 1px 6px;
+    border-radius: 10px;
+}
+
+.mobile-alert-message {
+    font-size: 12px;
+    line-height: 1.35;
+    color: #78350f;
+    margin: 0;
+}
+
+.mobile-alert-message strong {
+    color: #451a03;
+}
+
+.mobile-alert-close-btn {
+    background: rgba(217, 119, 6, 0.12);
+    border: 1px solid rgba(217, 119, 6, 0.25);
+    border-radius: 6px;
+    color: #92400e;
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    flex-shrink: 0;
+    padding: 0;
+}
+
+.mobile-alert-close-btn:hover,
+.mobile-alert-close-btn:active {
+    background: #d97706;
+    color: #ffffff;
+    border-color: #d97706;
+}
+
+.mobile-alert-close-btn svg,
+.mobile-alert-close-btn i {
+    width: 14px;
+    height: 14px;
+}
+
+/* =============================================================
+   Pestañas de Navegación de Bungalows (B1 a B6 y Ver Todos)
+   ============================================================= */
+.bungalow-tabs-container {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    background: #ffffff;
+    border: 1px solid var(--border-color);
+    padding: 10px 16px;
+    border-radius: var(--radius-md);
+    box-shadow: 0 2px 10px rgba(62, 53, 43, 0.04);
+}
+
+.bungalow-tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.bungalow-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 16px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color);
+    background: #faf7f0;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    user-select: none;
+}
+
+.bungalow-tab:hover {
+    background: #f2ebe0;
+    color: var(--text-primary);
+    border-color: var(--accent);
+    transform: translateY(-1px);
+}
+
+.bungalow-tab.active {
+    background: var(--primary) !important;
+    color: #ffffff !important;
+    border-color: var(--primary) !important;
+    box-shadow: 0 4px 12px rgba(5, 150, 105, 0.25) !important;
+    transform: translateY(-1px);
+}
+
+.bungalow-tab svg {
+    width: 15px;
+    height: 15px;
+}
+
+.bungalow-tab.active svg {
+    stroke: #ffffff;
+}
+
+/* Indicadores de color en las pestañas */
+.tab-color-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+    box-shadow: 0 0 4px rgba(0, 0, 0, 0.2);
+}
+
+.tab-color-dot.color-b1 { background: #2e7d32; }
+.tab-color-dot.color-b2 { background: #d35400; }
+.tab-color-dot.color-b3 { background: #1f618d; }
+.tab-color-dot.color-b4 { background: #c0392b; }
+.tab-color-dot.color-b5 { background: #8e44ad; }
+.tab-color-dot.color-b6 { background: #16a085; }
+
+@media (max-width: 900px) {
+    .bungalow-tabs-container {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+    }
+    .bungalow-tabs {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+        gap: 6px;
+    }
+    .bungalow-tab {
+        justify-content: center;
+        padding: 8px 6px;
+        font-size: 12px;
+    }
+    .top-filter-section {
+        width: 100%;
+        justify-content: space-between;
+    }
+}
+
+/* =============================================================
+   Smart Availability Quick Checker Card ("¿Qué bungalows están disponibles?")
+   ============================================================= */
+.availability-checker-card {
+    background: #ffffff;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 16px 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 4px 16px rgba(62, 53, 43, 0.05);
+    background: linear-gradient(to bottom, #ffffff, #faf7f0);
+}
+
+.checker-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgba(188, 174, 151, 0.25);
+    margin-bottom: 14px;
+}
+
+.checker-header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.checker-icon-badge {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(5, 150, 105, 0.15), rgba(5, 150, 105, 0.05));
+    border: 1px solid rgba(5, 150, 105, 0.3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--primary);
+    flex-shrink: 0;
+}
+
+.checker-icon-badge svg {
+    width: 20px;
+    height: 20px;
+}
+
+.checker-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0;
+    font-family: var(--font-sans);
+}
+
+.checker-subtitle {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin: 2px 0 0 0;
+}
+
+.checker-quick-buttons {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.checker-quick-buttons .btn-sm {
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: var(--radius-sm);
+}
+
+.checker-form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.checker-field label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 5px;
+}
+
+.checker-field label svg {
+    width: 14px;
+    height: 14px;
+    color: var(--primary);
+}
+
+.checker-field input,
+.checker-field select {
+    width: 100%;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 500;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    background: #ffffff;
+    color: var(--text-primary);
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.checker-field input:focus,
+.checker-field select:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.1);
+}
+
+.checker-results-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 10px;
+}
+
+.checker-bungalow-card {
+    background: #ffffff;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: all 0.2s ease;
+    position: relative;
+    cursor: pointer;
+    min-height: 96px;
+}
+
+.checker-bungalow-card.available {
+    border-color: rgba(5, 150, 105, 0.35);
+    background: linear-gradient(to bottom, #ffffff, rgba(5, 150, 105, 0.04));
+}
+
+.checker-bungalow-card.available:hover {
+    border-color: var(--primary);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(5, 150, 105, 0.15);
+}
+
+.checker-bungalow-card.occupied {
+    border-color: rgba(239, 68, 68, 0.25);
+    background: linear-gradient(to bottom, #ffffff, rgba(239, 68, 68, 0.03));
+    opacity: 0.9;
+}
+
+.checker-bungalow-card.occupied:hover {
+    border-color: rgba(239, 68, 68, 0.5);
+    transform: translateY(-1px);
+}
+
+.checker-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.checker-card-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.checker-status-badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+    text-transform: uppercase;
+}
+
+.checker-status-badge.free {
+    background: rgba(5, 150, 105, 0.12);
+    color: #047857;
+    border: 1px solid rgba(5, 150, 105, 0.3);
+}
+
+.checker-status-badge.busy {
+    background: rgba(239, 68, 68, 0.1);
+    color: #b91c1c;
+    border: 1px solid rgba(239, 68, 68, 0.25);
+}
+
+.checker-card-body {
+    font-size: 11px;
+    color: var(--text-secondary);
+    line-height: 1.3;
+    margin-bottom: 6px;
+}
+
+.checker-card-body strong {
+    color: var(--text-primary);
+}
+
+.checker-card-action {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: auto;
+}
+
+.checker-card-action .btn-book {
+    width: 100%;
+    padding: 4px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 4px;
+    background: var(--primary);
+    color: #ffffff;
+    border: none;
+    cursor: pointer;
+    text-align: center;
+    transition: background 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+}
+
+.checker-card-action .btn-book:hover {
+    background: var(--primary-hover);
+}
+
+.checker-card-action .btn-book svg {
+    width: 12px;
+    height: 12px;
+}
+
+@media (max-width: 1100px) {
+    .checker-results-grid {
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
+
+@media (max-width: 768px) {
+    .checker-form-grid {
+        grid-template-columns: 1fr;
+    }
+    .checker-results-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    .checker-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .checker-quick-buttons {
+        width: 100%;
+    }
+    .checker-quick-buttons button {
+        flex: 1;
+    }
+}
+
+/* =============================================================
+   Modals & Popups (Nature Theme Style)
+   ============================================================= */
+.modal-backdrop {
+    background: rgba(45, 38, 30, 0.6) !important;
+}
+
+.modal-card {
+    background: #ffffff !important;
+    border: 1px solid var(--border-color) !important;
+    box-shadow: 0 16px 40px rgba(62, 53, 43, 0.15) !important;
+    color: var(--text-primary) !important;
+}
+
+.modal-header {
+    border-bottom: 1px solid var(--border-color) !important;
+    background: #faf7f1;
+}
+
+.modal-header h3 {
+    font-family: var(--font-serif) !important;
+    color: var(--primary) !important;
+    font-weight: 700 !important;
+    font-size: 20px !important;
+}
+
+.modal-body label {
+    color: var(--text-secondary) !important;
+    font-weight: 600 !important;
+    font-size: 13px !important;
+    margin-bottom: 4px;
+}
+
+/* Input Fields and Selects (Rustic Light Theme) */
+.modal-body input[type="text"],
+.modal-body input[type="tel"],
+.modal-body input[type="number"],
+.modal-body input[type="date"],
+.modal-body select,
+.modal-body textarea {
+    background: #ffffff !important;
+    border: 1px solid var(--border-color) !important;
+    color: var(--text-primary) !important;
+    border-radius: var(--radius-sm) !important;
+    font-family: var(--font-sans) !important;
+    padding: 8px 12px 8px 12px;
+    /* Removed !important to allow overrides */
+    transition: var(--transition-smooth) !important;
+}
+
+.modal-body .input-wrapper input[type="text"],
+.modal-body .input-wrapper input[type="tel"],
+.modal-body .input-wrapper input[type="number"],
+.modal-body .input-wrapper input[type="date"],
+.modal-body .input-wrapper select,
+.modal-body .input-wrapper textarea {
+    padding: 8px 12px 8px 42px !important;
+}
+
+.modal-body input:focus,
+.modal-body select:focus,
+.modal-body textarea:focus {
+    border-color: var(--accent) !important;
+    box-shadow: 0 0 0 3px rgba(164, 118, 60, 0.1) !important;
+    background: #fffdfb !important;
+}
+
+/* Remove double borders and backgrounds from the wrapper itself */
+.input-wrapper {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    width: 100%;
+}
+
+.input-wrapper:focus-within {
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.input-wrapper input {
+    color: var(--text-primary) !important;
+}
+
+.input-wrapper svg {
+    color: var(--text-muted) !important;
+}
+
+/* Helpers & small text */
+.text-secondary {
+    color: var(--text-muted) !important;
+}
+
+/* Dynamic total container in Modal */
+#bookingTotal {
+    font-family: var(--font-sans) !important;
+}
+
+/* Modal Actions buttons */
+.btn-delete {
+    background: var(--danger) !important;
+    color: white !important;
+}
+
+.btn-delete:hover {
+    background: var(--danger-hover) !important;
+}
+
+/* Activity history list */
+.activity-list p {
+    border-bottom: 1px solid rgba(223, 213, 196, 0.4) !important;
+    color: var(--text-secondary) !important;
+}
+
+/* Admin Stats Panel tab links */
+.stats-tabs button {
+    font-family: var(--font-sans) !important;
+    font-weight: 500 !important;
+    color: var(--text-secondary) !important;
+}
+
+.stats-tabs button.active {
+    color: var(--primary) !important;
+    border-bottom: 2px solid var(--primary) !important;
+    font-weight: 700 !important;
+}
+
+/* Table Stats style */
+#tableStatsReport,
+#tableStatsClients {
+    background: #ffffff !important;
+    color: var(--text-primary) !important;
+}
+
+#tableStatsReport th,
+#tableStatsClients th {
+    background: #faf7f1 !important;
+    color: var(--text-secondary) !important;
+    border-bottom: 2px solid var(--border-color) !important;
+}
+
+#tableStatsReport tr,
+#tableStatsClients tr {
+    border-bottom: 1px solid var(--border-color) !important;
+}
+
+#tableStatsReport td,
+#tableStatsClients td {
+    color: var(--text-primary) !important;
+}
+
+/* =============================================================
+   Custom Bungalows Grid & Checkbox Options
+   ============================================================= */
+.bungalows-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 12px;
+    margin-top: 8px;
+    width: 100%;
+}
+
+.bungalow-card {
+    position: relative;
+}
+
+/* Encabezado de la selección con el botón "Casa completa" */
+.bungalows-select-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.btn-casa-completa {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: inherit;
+    color: var(--primary);
+    background: #ffffff;
+    border: 1px solid var(--primary);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: var(--transition-smooth);
+}
+
+.btn-casa-completa svg {
+    width: 14px;
+    height: 14px;
+}
+
+.btn-casa-completa:hover {
+    background: rgba(28, 61, 37, 0.06);
+}
+
+.btn-casa-completa.active {
+    color: #ffffff;
+    background: var(--primary);
+}
+
+.btn-casa-completa.active:hover {
+    background: var(--primary-hover);
+}
+
+.btn-casa-completa.unavailable {
+    color: var(--text-muted);
+    border-color: var(--border-color);
+    background: #f4efdf;
+}
+
+/* Promociones de la reserva (Pareja / Cumpleañera): lado a lado, o una debajo de otra si no entran */
+.promo-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.btn-promo {
+    flex: 1 1 0;
+    min-width: max-content;
+    min-height: 40px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    white-space: nowrap;
+    color: var(--primary);
+    background: #ffffff;
+    border: 1px solid var(--primary);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: var(--transition-smooth);
+}
+
+.btn-promo:hover {
+    background: rgba(28, 61, 37, 0.06);
+}
+
+.btn-promo.active {
+    color: #ffffff;
+    background: var(--primary);
+}
+
+.btn-promo.active:hover {
+    background: var(--primary-hover);
+}
+
+.promo-hint {
+    display: block;
+    margin-top: 6px;
+}
+
+.bungalow-card input[type="checkbox"] {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.bungalow-card-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #ffffff !important;
+    border: 1px solid var(--border-color) !important;
+    border-radius: var(--radius-md) !important;
+    padding: 10px 12px !important;
+    cursor: pointer;
+    user-select: none;
+    transition: var(--transition-smooth);
+    margin-bottom: 0 !important;
+    font-weight: 500 !important;
+}
+
+.bungalow-card:hover:not(.disabled) .bungalow-card-label {
+    border-color: var(--accent) !important;
+    background: rgba(164, 118, 60, 0.04) !important;
+}
+
+/* Checked state */
+.bungalow-card input[type="checkbox"]:checked+.bungalow-card-label {
+    border-color: var(--primary) !important;
+    background: rgba(28, 61, 37, 0.05) !important;
+    box-shadow: 0 0 0 3px rgba(28, 61, 37, 0.08) !important;
+}
+
+.bungalow-card-label .checkbox-box {
+    width: 18px;
+    height: 18px;
+    border: 2px solid var(--text-muted) !important;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition-smooth);
+    background: #ffffff !important;
+    flex-shrink: 0;
+}
+
+.bungalow-card-label .checkbox-box svg {
+    width: 12px;
+    height: 12px;
+    color: transparent !important;
+    transition: var(--transition-smooth);
+    stroke-width: 3;
+}
+
+.bungalow-card input[type="checkbox"]:checked+.bungalow-card-label .checkbox-box {
+    border-color: var(--primary) !important;
+    background: var(--primary) !important;
+}
+
+.bungalow-card input[type="checkbox"]:checked+.bungalow-card-label .checkbox-box svg {
+    color: #ffffff !important;
+}
+
+.bungalow-card .bungalow-name {
+    font-weight: 600 !important;
+    color: var(--text-primary) !important;
+    font-size: 13px !important;
+    flex-grow: 1;
+}
+
+.bungalow-card .bungalow-status {
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    padding: 2px 6px !important;
+    border-radius: 4px !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.2px;
+}
+
+.bungalow-card .bungalow-status.available {
+    background: rgba(45, 90, 39, 0.1) !important;
+    color: #2d5a27 !important;
+}
+
+.bungalow-card .bungalow-status.occupied {
+    background: rgba(156, 42, 42, 0.1) !important;
+    color: #9c2a2a !important;
+}
+
+/* Disabled/Occupied state style */
+.bungalow-card.disabled {
+    cursor: not-allowed !important;
+}
+
+.bungalow-card.disabled .bungalow-card-label {
+    background: #f4efdf !important;
+    border-color: #dfd5c4 !important;
+    opacity: 0.6 !important;
+    cursor: not-allowed !important;
+}
+
+.bungalow-card.disabled .checkbox-box {
+    background: #e8e2d5 !important;
+    border-color: #c4b9a8 !important;
+}
+
+.bungalow-card.disabled .bungalow-name {
+    color: var(--text-muted) !important;
+    text-decoration: line-through !important;
+}
+
+/* Responsive adjustments from 1028px downwards for better mobile/tablet view */
+@media (max-width: 1028px) {
+    .main-content {
+        padding: 20px 16px !important;
+    }
+
+    .calendar-card {
+        padding: 12px !important;
+        border-radius: var(--radius-md) !important;
+    }
+
+}
+
+@media (max-width: 768px) {
+
+    /* Layout general */
+    .main-content {
+        padding: 12px 8px !important;
+    }
+
+    /* El card del calendario clipea visualmente pero no bloquea scroll interno */
+    .calendar-card {
+        padding: 10px !important;
+        border-radius: var(--radius-sm) !important;
+        overflow: hidden !important;
+        min-height: auto !important;
+    }
+
+    /* ── CALENDARIO FULL WIDTH SIN SLIDER HORIZONTAL ── */
+    .calendar-scroll-wrapper {
+        width: 100% !important;
+        overflow-x: visible !important;
+        overflow-y: visible !important;
+    }
+
+    #calendar,
+    .fc,
+    .fc-scrollgrid,
+    .fc-daygrid-body,
+    .fc-col-header {
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .fc-daygrid-day,
+    .fc-col-header-cell {
+        min-width: 0 !important;
+    }
+
+    /* Toolbar compacto */
+    .fc .fc-toolbar {
+        flex-direction: column !important;
+        gap: 8px !important;
+        align-items: center !important;
+    }
+
+    .fc .fc-toolbar-title {
+        font-size: 15px !important;
+    }
+
+    .fc .fc-button {
+        font-size: 12px !important;
+        padding: 4px 8px !important;
+    }
+
+    /* Vista lista: compacta */
+    .fc-list-event-title {
+        font-size: 12px !important;
+    }
+
+    .fc-list-day-cushion {
+        font-size: 13px !important;
+        padding: 6px 12px !important;
+    }
+
+}
+
+/* Grilla de ocupación (Personas, Adicionales, Niños menores 7, Niños adicionales) */
+.occupancy-grid {
+    display: grid !important;
+    grid-template-columns: repeat(4, 1fr) !important;
+    gap: 12px !important;
+}
+
+@media (max-width: 768px) {
+    .occupancy-grid {
+        grid-template-columns: repeat(2, 1fr) !important;
+    }
+}
+
+@media (max-width: 480px) {
+    .occupancy-grid {
+        grid-template-columns: 1fr !important;
+    }
+}
+
+/* ============================================================
+   Bungalows: Sidebar desliza desde la DERECHA en móvil
+   ============================================================ */
+@media (max-width: 900px) {
+    .sidebar {
+        right: 0 !important;
+        left: auto !important;
+        border-left: 1px solid var(--border-color) !important;
+        border-right: none !important;
+        box-shadow: -10px 0 30px rgba(62, 53, 43, 0.2) !important;
+        transform: translateX(100%) !important;
+    }
+
+    .sidebar.open {
+        transform: translateX(0) !important;
+    }
+}
+
+/* ==========================================================================
+   SISTEMA DE RESERVAS DE BUNGALOWS - REGLAS RESPONSIVAS (@media)
+   Diseñado por: Antigravity IDE (Front-End Senior specialized in Responsive Design)
+   ========================================================================== */
+
+/* ──────────────────────────────────────────────────────────────────────────
+   1. GLOBAL OVERFLOW & PREVENCIÓN DE SCROLL HORIZONTAL
+   ────────────────────────────────────────────────────────────────────────── */
+html,
+body {
+    overflow-x: hidden !important;
+    width: 100% !important;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   2. CONFIGURACIÓN GENERAL PARA DISPOSITIVOS TÁCTILES (Móviles & Tablets)
+   ────────────────────────────────────────────────────────────────────────── */
+@media (max-width: 768px) {
+
+    /* Touch Target Sizing (Mínimo 44px de alto para botones e inputs) */
+    .btn,
+    .btn-secondary,
+    .btn-primary,
+    .btn-delete,
+    .btn-copy-reservation,
+    .fc .fc-button {
+        min-height: 44px !important;
+        font-size: 14px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+
+    .modal-body input[type="text"],
+    .modal-body input[type="tel"],
+    .modal-body input[type="number"],
+    .modal-body input[type="date"],
+    .modal-body select,
+    .modal-body textarea {
+        min-height: 44px !important;
+        font-size: 14px !important;
+        width: 100% !important;
+    }
+
+    /* Iconos escalados correctamente */
+    .input-wrapper svg,
+    .btn svg {
+        width: 18px !important;
+        height: 18px !important;
+    }
+
+    /* Forzar Formularios a 1 Columna en móviles */
+    .form-row {
+        grid-template-columns: 1fr !important;
+        gap: 12px !important;
+    }
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   3. MEDIA QUERIES PROGRESSIVAS
+   ────────────────────────────────────────────────────────────────────────── */
+
+/* ==========================================
+   BREAKPOINT: 1440px (Pantallas de Laptop Grandes)
+   ========================================== */
+@media (max-width: 1440px) {
+    .main-content {
+        padding: 24px 30px !important;
+    }
+}
+
+/* ==========================================
+   BREAKPOINT: 1200px (Desktop Estándar)
+   ========================================== */
+@media (max-width: 1200px) {
+    .main-content {
+        padding: 20px 24px !important;
+    }
+
+    .app-header h1 {
+        font-size: 28px !important;
+    }
+
+}
+
+/* ==========================================
+   BREAKPOINT: 1024px (iPad Pro / Tablet Landscape)
+   Convertimos el Sidebar en un Drawer
+   ========================================== */
+@media (max-width: 1024px) {
+
+    /* El contenedor principal pasa de Grid de 2 columnas a Flujo en Bloque */
+    .app-container {
+        display: block !important;
+        width: 100% !important;
+    }
+
+    /* Sidebar Drawer de Navegación */
+    .sidebar {
+        position: fixed !important;
+        top: 0 !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        left: auto !important;
+        width: 290px !important;
+        height: 100vh !important;
+        z-index: 1000 !important;
+        transform: translateX(100%) !important;
+        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+        display: flex !important;
+        flex-direction: column !important;
+        overflow-y: auto !important;
+        box-shadow: -10px 0 30px rgba(62, 53, 43, 0.15) !important;
+        border-left: 1px solid var(--border-color) !important;
+        border-right: none !important;
+        background: #f2ebe0 !important;
+        padding: 24px 20px !important;
+    }
+
+    /* Mostrar Drawer */
+    .sidebar.open {
+        transform: translateX(0) !important;
+    }
+
+    /* Backdrop Overlay debajo del Sidebar */
+    .sidebar-backdrop-overlay.active {
+        z-index: 999 !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
+    }
+
+    /* Botones de Control de Sidebar */
+    .btn.btn-menu {
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .btn-close-sidebar {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+
+    .main-content {
+        padding: 20px !important;
+        width: 100% !important;
+    }
+
+}
+
+/* ==========================================
+   BREAKPOINT: 992px (Tablets Medianas)
+   ========================================== */
+@media (max-width: 992px) {
+
+    /* Modales responsivos */
+    .modal-card {
+        max-width: 90% !important;
+    }
+
+    .modal-lg {
+        max-width: 95% !important;
+    }
+
+    .fc .fc-toolbar-title {
+        font-size: 18px !important;
+    }
+}
+
+/* ==========================================
+   BREAKPOINT: 768px (Tablets Portrait / Móviles Grandes)
+   ========================================== */
+@media (max-width: 768px) {
+    .main-content {
+        padding: 16px !important;
+    }
+
+    /* Header del Sistema */
+    .app-header {
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        gap: 16px !important;
+    }
+
+    .header-left {
+        flex: 1 !important;
+    }
+
+    .app-header .btn-primary {
+        width: auto !important;
+    }
+
+    /* Contenedor de Scroll de FullCalendar (Evita romper la página) */
+    .calendar-card {
+        padding: 12px !important;
+        border-radius: var(--radius-md) !important;
+        overflow: hidden !important;
+    }
+
+    .calendar-scroll-wrapper {
+        width: 100% !important;
+        overflow-x: visible !important;
+        overflow-y: visible !important;
+    }
+
+    #calendar,
+    .fc {
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    /* Scroll seguro en tablas de reportes y clientes */
+    #tableStatsReport,
+    #tableStatsClients,
+    #tableStatsAsesores {
+        min-width: 600px !important;
+    }
+
+    /* Historial sin overflow de texto */
+    .activity-list p {
+        word-break: break-word !important;
+        white-space: normal !important;
+        font-size: 13px !important;
+        padding: 8px 0 !important;
+    }
+}
+
+/* ==========================================
+   BREAKPOINT: 640px (Móviles Paisaje)
+   ========================================== */
+@media (max-width: 640px) {
+
+    /* Stack modal actions verticalmente */
+    .modal-actions {
+        flex-direction: column !important;
+        gap: 12px !important;
+        align-items: stretch !important;
+    }
+
+    .left-actions,
+    .right-actions {
+        width: 100% !important;
+        flex-direction: column !important;
+        gap: 8px !important;
+    }
+
+    .left-actions .btn,
+    .right-actions .btn {
+        width: 100% !important;
+    }
+
+    /* Grid de tarjetas financieras de estadísticas */
+    #tab-report>div:nth-child(2) {
+        grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)) !important;
+        gap: 10px !important;
+    }
+}
+
+/* ==========================================
+   BREAKPOINT: 576px (Móviles Estándar)
+   ========================================== */
+@media (max-width: 576px) {
+    .main-content {
+        padding: 12px !important;
+    }
+
+    /* Header compacto */
+    .app-header {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 12px !important;
+    }
+
+    .header-left {
+        width: 100% !important;
+        justify-content: flex-start !important;
+    }
+
+    .app-header .btn-primary {
+        width: 100% !important;
+    }
+
+    /* Modales maximizados en pantallas pequeñas (95% - 98%) */
+    .modal-backdrop {
+        padding: 10px 8px !important;
+    }
+
+    .modal-card {
+        width: 98% !important;
+        border-radius: var(--radius-md) !important;
+    }
+
+    .modal-body {
+        padding: 16px !important;
+    }
+
+    /* Desglose de Costos en 2 columnas */
+    #formBooking>div[style*="rgba(245, 158, 11"] {
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 10px !important;
+        padding: 10px !important;
+    }
+}
+
+/* ==========================================
+   BREAKPOINT: 480px (Móviles Verticales)
+   ========================================== */
+@media (max-width: 480px) {
+
+    /* Grid de Bungalows en Modal en 2 columnas muy táctiles */
+    .bungalows-grid {
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 8px !important;
+    }
+
+    .bungalow-card-label {
+        padding: 8px 6px !important;
+        font-size: 11px !important;
+        gap: 6px !important;
+    }
+
+    .checkbox-box {
+        width: 15px !important;
+        height: 15px !important;
+    }
+
+    /* Grid de Reportes Financieros en 2 columnas */
+    #tab-report>div:nth-child(2) {
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 8px !important;
+    }
+
+}
+
+/* ==========================================
+   BREAKPOINT: 430px / 414px / 390px (iPhones & Dispositivos Android Modernos)
+   ========================================== */
+@media (max-width: 430px) {
+    .app-header h1 {
+        font-size: 24px !important;
+    }
+
+    .app-header p {
+        font-size: 12px !important;
+    }
+}
+
+@media (max-width: 414px) {
+    .modal-header h3 {
+        font-size: 16px !important;
+    }
+}
+
+@media (max-width: 390px) {
+
+    /* Desglose de costos a 1 columna */
+    #formBooking>div[style*="rgba(245, 158, 11"] {
+        grid-template-columns: 1fr !important;
+    }
+
+    /* Slider horizontal de pestañas de estadísticas */
+    .stats-tabs {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        padding-bottom: 6px !important;
+        gap: 6px !important;
+    }
+
+    .stats-tabs .tab-btn {
+        flex-shrink: 0 !important;
+        font-size: 12px !important;
+        padding: 6px 10px !important;
+    }
+}
+
+/* ==========================================
+   BREAKPOINT: 375px / 360px (Móviles Pequeños / iPhone SE)
+   ========================================== */
+@media (max-width: 375px) {
+    .fc .fc-toolbar-title {
+        font-size: 14px !important;
+    }
+
+    .fc .fc-button {
+        font-size: 11px !important;
+        padding: 4px 6px !important;
+    }
+}
+
+@media (max-width: 360px) {
+    .app-header h1 {
+        font-size: 20px !important;
+    }
+
+    /* Grid de bungalows en 1 columna si el viewport es extremadamente angosto */
+    .bungalows-grid {
+        grid-template-columns: 1fr !important;
+    }
+}
+
+/* ==========================================
+   BREAKPOINT: 320px (Móviles Extremadamente Pequeños)
+   ========================================== */
+@media (max-width: 320px) {
+    .main-content {
+        padding: 8px !important;
+    }
+
+    .app-header h1 {
+        font-size: 18px !important;
+    }
+
+    .modal-body {
+        padding: 10px !important;
+    }
+
+}
+/* =======================================================
+   Panel inline: Agregar nuevo Medio de Contacto
+   ======================================================= */
+.add-medio-panel {
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px dashed var(--primary);
+    border-radius: var(--radius-sm);
+    background: var(--primary-glow);
+    animation: addMedioSlideIn 0.2s ease-out;
+}
+
+.add-medio-row {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+}
+
+.add-medio-row .input-wrapper {
+    flex: 1;
+    min-width: 0;
+}
+
+.add-medio-row .btn {
+    white-space: nowrap;
+}
+
+.add-medio-row .btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.add-medio-hint {
+    display: block;
+    margin-top: 6px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.add-medio-hint.error {
+    color: var(--danger);
+    font-weight: 600;
+}
+
+@keyframes addMedioSlideIn {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 480px) {
+    .add-medio-row { flex-wrap: wrap; }
+    .add-medio-row .input-wrapper { flex-basis: 100%; }
+    .add-medio-row .btn { flex: 1; }
+}
+
+/* ===== Bloqueo de horarios ===== */
+.btn-block-schedule {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: linear-gradient(135deg, #475569, #1e293b);
+    color: #fff; border: none; border-radius: var(--radius-sm, 8px);
+    padding: 8px 16px; font-weight: 600; font-size: 13px; cursor: pointer;
+    box-shadow: 0 2px 8px rgba(30, 41, 59, 0.25);
+    transition: transform .15s ease, box-shadow .15s ease;
+}
+.btn-block-schedule:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(30, 41, 59, 0.35); }
+.btn-block-schedule svg { width: 15px; height: 15px; }
+.block-bungalow-chip {
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none;
+    padding: 6px 14px; border: 1px solid var(--border-color, #cbd5e1); border-radius: 999px;
+    font-weight: 600; font-size: 13px; transition: background .15s, border-color .15s;
+}
+.block-bungalow-chip:has(input:checked) { background: rgba(71, 85, 105, 0.12); border-color: #475569; }
+
+/* Estadísticas: botones para elegir el mes, la semana o el día */
+.filter-period-btn {
+    padding: 6px 16px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.filter-period-btn.active {
+    font-weight: 600;
+}

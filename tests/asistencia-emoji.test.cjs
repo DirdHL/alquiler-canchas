@@ -40,7 +40,7 @@ test('no se puede avanzar con un emoji que ya tiene otro trabajador', async () =
 
 test('guardar rechaza un emoji repetido aunque se salte el paso 1', async () => {
     const { h } = emojiHarness();
-    h.run('activeWorkers=[{name:"Ana",emoji:"🦉",is_active:true}]; setupAddWorkerWizard(); resetWizardForm();');
+    h.run('activeWorkers=[{name:"Ana",emoji:"🦉",is_active:true}]; setupAddWorkerWizard(); openWorkerWizard();');
     h.el('newWorkerName').value = 'Luz';
     h.el('selectedWorkerEmoji').value = '🦉';
     await h.el('btnWizardSave').click();

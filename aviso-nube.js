@@ -76,28 +76,27 @@
         if (settingsButton) settingsButton.click();
     }
 
-    function createBanner() {
-        const style = document.createElement('style');
-        style.textContent = STYLES;
-        document.head.appendChild(style);
-
-        const box = document.createElement('div');
-        box.className = 'aviso-nube';
-        box.setAttribute('role', 'alert');
-        const icon = document.createElement('span');
-        icon.className = 'aviso-nube-icono';
-        icon.setAttribute('aria-hidden', 'true');
-        icon.textContent = '⚠️';
-        const text = document.createElement('span');
-        text.className = 'aviso-nube-texto';
-        const title = document.createElement('strong');
-        const detail = document.createElement('span');
-        text.append(title, detail);
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'aviso-nube-boton';
-        button.addEventListener('click', handleButton);
-        box.append(icon, text, button);
+    function createBanner() {  
+        const style = document.createElement('style');  
+        style.textContent = STYLES;  
+        document.head.appendChild(style);  
+        const box = document.createElement('div');  
+        box.className = 'aviso-nube';  
+        box.setAttribute('role', 'alert');  
+        const icon = document.createElement('span');  
+        icon.className = 'aviso-nube-icono';  
+        icon.setAttribute('aria-hidden', 'true');  
+        icon.textContent = '⚠️';  
+        const text = document.createElement('span');  
+        text.className = 'aviso-nube-texto';  
+        const title = document.createElement('strong');  
+        const detail = document.createElement('span'); 
+        text.append(title, detail);  
+        const button = document.createElement('button');  
+        button.type = 'button';  
+        button.className = 'aviso-nube-boton';  
+        button.addEventListener('click', handleButton);  
+        box.append(icon, text, button); 
 
         // Arriba del título de la página, dentro del contenido: no tapa el menú ni las ventanas
         const header = document.querySelector('.app-header');

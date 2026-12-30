@@ -12,7 +12,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
 
-# src="app.js" o href="style.css", con o sin ?v=... Solo archivos propios, no los de internet.
+# src="js/comun.js" o href="css/style.css", con o sin ?v=... Solo archivos propios, no los de internet.
 PATRON = re.compile(r'\b(src|href)="(?!https?:|//)([\w./-]+\.(?:js|css))(?:\?v=[^"]*)?"')
 
 
