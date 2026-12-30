@@ -26,7 +26,6 @@
     <!-- Pink Sunrise & Rainbow Decorative Backgrounds -->
     <div class="sun-decoration-bg"></div>
     <div class="rainbow-decoration-bg"></div>
-
     <div style="width: 100%; min-height: 100vh; display: flex; flex-direction: column;">
         <div style="flex: 1; width: 100%;">
             <!-- App Header -->
@@ -181,7 +180,7 @@
                                     id="lblSelectedWorkerMeta">Selecciona a alguien para ver sus horas</small>
                             </div>
                             <span class="goal-pct-pill" id="progressPercentageText">0%</span>
-                        </div>
+                        </div> 
 
                         <!-- Weekly Target Progress -->
                         <div class="weekly-goal-section">
@@ -197,7 +196,7 @@
                                     aria-label="Avance de la meta semanal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
                             </div>
                             <small id="weeklyGoalHelpText" class="weekly-goal-help" aria-live="polite">Horas confirmadas de esta semana, de lunes a domingo.</small>
-                        </div>
+                        </div>     
 
                         <div class="monthly-summary-header">
                             <div class="monthly-summary-title">
@@ -205,7 +204,7 @@
                                 <strong id="monthlySummaryPeriod">Mes actual</strong>
                             </div>
                             <p>Las tardanzas y faltas se conservan aunque se justifiquen o se recupere el tiempo. Las horas debidas descuentan permisos, ajustes y tiempo recuperado.</p>
-                        </div>
+                        </div>        
 
                         <!-- 5 Distinct KPI Indicators with Required Colors -->
                         <div class="metrics-grid-five">
@@ -214,21 +213,21 @@
                                 <div class="metric-icon">☀️</div>
                                 <div class="metric-val" id="metricWorkedHours">0:00</div>
                                 <div class="metric-lbl">Presenciales</div>
-                            </div>
+                            </div>   
 
                             <!-- 2. Tardanzas (Rojo) -->
                             <div class="metric-card metric-tardanza">
                                 <div class="metric-icon">🔴</div>
                                 <div class="metric-val" id="metricLateHours">0:00</div>
                                 <div class="metric-lbl">Tardanzas del mes</div>
-                            </div>
+                            </div>  
 
                             <!-- 3. Faltas / Ausencias (Rojo Alerta) -->
                             <div class="metric-card metric-falta" title="Cantidad de días y horas de ausencia del mes, incluidos los justificados">
                                 <div class="metric-icon">🚨</div>
                                 <div class="metric-val" id="metricAbsenceHours">0:00</div>
                                 <div class="metric-lbl">Faltas / Ausencias</div>
-                            </div>
+                            </div>     
 
                             <!-- 4. Horas que se Deben (Tardanzas + Faltas + Salidas anticipadas) -->
                             <div class="metric-card metric-deuda"
@@ -953,7 +952,7 @@
                         style="flex: 1; background: #ef4444; border-color: #ef4444;">Eliminar</button>
                 </div>
             </div>
-        </div>
+        </div> 
 
         <!-- ========================================================================= -->
         <!-- MODAL: CREDENCIALES DE LA BASE DE DATOS (mismas que Sport Victoria)       -->

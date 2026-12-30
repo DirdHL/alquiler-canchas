@@ -29,7 +29,7 @@
     --radio-grande: 16px;
     --alto-nav: 64px;
     --abajo-seguro: env(safe-area-inset-bottom, 0px);
-}
+}  
 
 * { box-sizing: border-box; }
 

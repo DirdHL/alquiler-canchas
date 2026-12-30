@@ -477,6 +477,7 @@ function setupEventListeners() {
             this.value = this.value.replace(/[^0-9]/g, '');
         });
     }
+    
     // DNI o RUC: al cambiar el tipo se ajusta el campo del número
     const bookingDocType = document.getElementById('bookingDocType');
     if (bookingDocType) {

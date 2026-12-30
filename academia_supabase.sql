@@ -28,7 +28,6 @@
 
 
 -- ---------- Tablas ----------
-
 create table if not exists public.academia_usuarios (
     email text primary key,
     nombre text not null,
@@ -57,12 +56,12 @@ create table if not exists public.academia_grupos (
     constraint academia_grupos_dias_validos check (cardinality(dias) between 1 and 7 and dias <@ array[1, 2, 3, 4, 5, 6, 7]::smallint[]),
     constraint academia_grupos_horas_validas check (hora_fin > hora_inicio),
     constraint academia_grupos_cupo_valido check (cupo is null or cupo between 1 and 200)
-);
+);   
+
 -- Fútbol se agregó después: si la tabla ya existía, esto actualiza la regla de deportes.
 alter table public.academia_grupos drop constraint if exists academia_grupos_deporte_valido;
 alter table public.academia_grupos add constraint academia_grupos_deporte_valido
     check (deporte in ('natacion', 'voley', 'futbol'));
-
 create table if not exists public.academia_alumnos (
     id uuid primary key default gen_random_uuid(),
     tipo_documento text not null default 'DNI',
@@ -82,6 +81,7 @@ create table if not exists public.academia_alumnos (
     constraint academia_alumnos_documento_valido check (documento ~ '^[A-Z0-9]{6,12}$'),
     constraint academia_alumnos_nombre_valido check (length(trim(nombres)) > 0 and length(trim(apellidos)) > 0)
 );
+
 -- No todos dan su DNI ni su fecha de nacimiento: ahora los dos pueden quedar vacíos.
 -- Sin fecha se guarda la edad que dijeron y el día en que la dijeron, para que siga avanzando sola.
 alter table public.academia_alumnos alter column documento drop not null;
@@ -102,8 +102,8 @@ create table if not exists public.academia_apoderados (
     celular text not null,
     orden smallint not null default 1
 );
-create index if not exists academia_apoderados_alumno on public.academia_apoderados (alumno_id);
 
+create index if not exists academia_apoderados_alumno on public.academia_apoderados (alumno_id);
 -- En qué horarios está cada alumno. Si deja un horario, queda activo = false (no se borra).
 create table if not exists public.academia_inscripciones (
     id uuid primary key default gen_random_uuid(),
@@ -173,7 +173,6 @@ create index if not exists academia_colecta_fecha on public.academia_colecta (fe
 create index if not exists academia_colecta_alumno on public.academia_colecta (alumno_id);
 create index if not exists academia_colecta_grupo on public.academia_colecta (grupo_id);
 
-
 -- ---------- Quién es quién ----------
 
 -- Rol del usuario que hace la consulta, o null si no está autorizado o está desactivado.
@@ -221,7 +220,6 @@ create trigger academia_colecta_cambio before insert or update on public.academi
 
 
 -- ---------- Permisos (nada público) ----------
-
 alter table public.academia_usuarios enable row level security;
 alter table public.academia_grupos enable row level security;
 alter table public.academia_alumnos enable row level security;
@@ -332,7 +330,6 @@ create policy cambiar on public.academia_asistencias for update to authenticated
 drop policy if exists borrar on public.academia_asistencias;
 create policy borrar on public.academia_asistencias for delete to authenticated
     using ((select public.academia_rol()) is not null);
-
 
 -- ---------- Guardar en un solo paso (si se corta la señal, no queda a medias) ----------
 
@@ -813,7 +810,6 @@ revoke execute on function public.academia_guardar_alumno(uuid, jsonb, jsonb, uu
 grant execute on function public.academia_rol() to authenticated;
 grant execute on function public.academia_guardar_lista(uuid, date, text, text, jsonb) to authenticated;
 grant execute on function public.academia_guardar_alumno(uuid, jsonb, jsonb, uuid[]) to authenticated;
-
 revoke execute on function public.academia_revisar_nombre(text, text, text) from public, anon;
 revoke execute on function public.academia_poner_en_horario(uuid, uuid, date) from public, anon;
 revoke execute on function public.academia_primer_mes(text[]) from public, anon;
@@ -834,7 +830,6 @@ grant execute on function public.academia_eliminar_alumno(uuid) to authenticated
 grant execute on function public.academia_eliminar_grupo(uuid) to authenticated;
 
 notify pgrst, 'reload schema';
-
 
 -- ---------- Dar permiso a las personas (paso 3) ----------
 -- Quita los "--" de las líneas de abajo, cambia los correos y nombres, y corre solo esa parte.

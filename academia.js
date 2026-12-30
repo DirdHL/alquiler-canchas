@@ -3095,7 +3095,7 @@
         else if (tipo === 'alumno') guardarAlumno();
         else if (tipo === 'grupo') guardarGrupo();
         else if (tipo === 'colecta') guardarInscripcion();
-    });
+    }); 
 
     window.addEventListener('hashchange', evento => {
         const { vista, partes } = rutaActual();
@@ -3123,4 +3123,4 @@
     });
 
     iniciar();
-})();
+})(); 

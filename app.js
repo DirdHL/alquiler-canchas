@@ -8,10 +8,10 @@ let supabaseClient = null;
 let calendar = null;
 let allEvents = []; // Cache for local/downloaded events
 let cachedClientsData = [];
-let currentClientsFilter = '';
-let statsCountdownInterval = null;
-let bookingModalIsAdmin = false;
-let availabilityTimeFilter = 'pico';
+let currentClientsFilter = ''; 
+let statsCountdownInterval = null; 
+let bookingModalIsAdmin = false;  
+let availabilityTimeFilter = 'pico';  
 
 // DOM Elements
 const sidebar = document.getElementById('sidebar');
@@ -5558,7 +5558,7 @@ function updateStatsDashboard() {
             lucide.createIcons();
         }
     }
-}
+}       
 
 function renderClientsTable(filterText = '') {
     const tbody = document.getElementById('statsClientesTableBody');

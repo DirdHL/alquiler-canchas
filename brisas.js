@@ -1,4 +1,3 @@
-
 let dbMode = 'local';
 let supabaseClient = null;
 let calendar = null;

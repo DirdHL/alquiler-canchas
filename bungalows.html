@@ -23,7 +23,7 @@
     <!-- Custom CSS -->
     <link rel="stylesheet" href="style.css?v=202612180928">
     <link rel="stylesheet" href="bungalows.css?v=202612180928">
-    <script>
+    <script>  
         
         // Muestra los errores de JS en un aviso que no bloquea la pantalla (antes eran alert()).
         (function () {
@@ -57,7 +57,7 @@
             });
         })();
     </script>
-</head>
+</head>  
 
 <body>
     <div class="app-container sidebar-collapsed">
@@ -77,24 +77,24 @@
                 </button>
             </div>
 
-            <div class="status-indicator-card">
-                <div class="status-header">
-                    <span class="status-dot disconnected" id="statusDot"></span>
-                    <span class="status-text" id="statusText">Modo Sin Conexión (Local)</span>
-                </div>
-                <p class="status-desc" id="statusDesc">Accede con las credenciales de la base de datos para sincronizar
-                    con los demás asesores.</p>
-                <button class="btn btn-secondary btn-sm" id="btnOpenSettings">
-                    <i data-lucide="database"></i> Ingresar Credenciales
-                </button>
-            </div>
+            <div class="status-indicator-card">           
+                <div class="status-header">           
+                    <span class="status-dot disconnected" id="statusDot"></span>   
+                    <span class="status-text" id="statusText">Modo Sin Conexión (Local)</span>   
+                </div>    
+                <p class="status-desc" id="statusDesc">Accede con las credenciales de la base de datos para sincronizar   
+                    con los demás asesores.</p>      
+                <button class="btn btn-secondary btn-sm" id="btnOpenSettings">       
+                    <i data-lucide="database"></i> Ingresar Credenciales       
+                </button>   
+            </div>         
 
             <nav class="nav-filters">
                 <h3>Opciones</h3>
                 <button class="btn btn-secondary btn-sm btn-sidebar-action" id="btnOpenHistory"
                     style="margin-bottom: 8px;">
                     <i data-lucide="history"></i> Historial de Cambios
-                </button>
+                </button>   
 
                 <h3>Otras Sedes</h3>
                 <a href="index.html" class="btn btn-secondary btn-sm btn-sidebar-action btn-canchas"
@@ -373,7 +373,7 @@
                 </div>
             </div> 
         </main>
-    </div>
+    </div>   
 
     <!-- Booking Modal -->
     <div class="modal-backdrop" id="modalBooking">
