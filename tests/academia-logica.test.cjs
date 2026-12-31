@@ -268,15 +268,43 @@ test('sin DNI y sin fecha de nacimiento', () => {
     assert.equal(L.esMenor({ edad_anotada: 17, edad_anotada_el: hoy }, hoy), true);
 });
 
-test('quien se inscribe para enero no sale en diciembre', () => {
-    assert.equal(L.yaEmpezo({ desde: '2027-01-01' }, '2026-12'), false);
-    assert.equal(L.yaEmpezo({ desde: '2027-01-01' }, '2027-01'), true);
-    assert.equal(L.yaEmpezo({ desde: '2027-01-17' }, '2027-01'), true, 'registrado a mitad de mes: sale en todo el mes');
-    assert.equal(L.yaEmpezo({ desde: '2026-12-17' }, '2026-12'), false, 'en diciembre no hay clases');
-    assert.equal(L.yaEmpezo({ desde: '2026-12-17' }, '2027-01'), true);
-    assert.equal(L.mesDeInicio({ desde: '2026-12-17' }), '2027-01');
-    assert.equal(L.mesDeInicio({ desde: '2027-02-01' }), '2027-02');
-    assert.equal(L.yaEmpezo({}, '2026-12'), true);
+const SIN_FECHAS = L.calendario([]);
+const CON_FECHAS = L.calendario([{ anio: 2027, abre: '2027-01-04', cierra: '2027-02-28' }, { anio: 2028, abre: '2027-12-13', cierra: '2028-03-15' }]);
+
+test('sin meses anotados, el alumno sale desde que se registró hasta que cierra ese verano', () => {
+    const estados = (desde, ...meses) => meses.map(m => SIN_FECHAS.estado({ desde }, m));
+    assert.deepEqual(estados('2027-01-01', '2026-12', '2027-01', '2027-02', '2027-03'), ['despues', 'inscrito', 'inscrito', 'inscrito']);
+    assert.deepEqual(estados('2027-01-17', '2027-01'), ['inscrito'], 'registrado a mitad de mes: sale en todo el mes');
+    assert.deepEqual(estados('2026-12-17', '2026-12', '2027-01'), ['despues', 'inscrito'], 'en diciembre no hay clases: empieza en enero');
+    assert.deepEqual(estados('2027-01-01', '2027-11', '2028-01'), ['fuera', 'fuera'], 'el verano siguiente se inscribe otra vez');
+    assert.equal(SIN_FECHAS.estado({}, '2026-12'), 'inscrito');
+    assert.equal(CON_FECHAS.estado({ desde: '2027-12-20' }, '2027-12'), 'inscrito', 'si ese año abre en diciembre');
+});
+
+test('con meses anotados, quien solo pagó enero no sale en la lista de febrero', () => {
+    const estados = (meses, ...cuando) => cuando.map(m => SIN_FECHAS.estado({ desde: '2027-01-01', meses }, m));
+    assert.deepEqual(estados(['2027-01'], '2026-12', '2027-01', '2027-02', '2027-03'), ['despues', 'inscrito', 'sin_renovar', 'sin_renovar']);
+    assert.deepEqual(estados(['2027-01', '2027-02'], '2027-02', '2027-03'), ['inscrito', 'sin_renovar']);
+    assert.deepEqual(estados(['2027-02'], '2027-01', '2027-02'), ['despues', 'inscrito']);
+    assert.deepEqual(estados(['2027-01', '2027-02'], '2027-11', '2028-01'), ['fuera', 'fuera']);
+    assert.deepEqual(estados(['2027-01', '2028-01'], '2027-12', '2028-01', '2028-02'), ['despues', 'inscrito', 'sin_renovar'], 'volvió al año siguiente');
+    assert.deepEqual(['2026-12', '2027-01', '2027-02'].map(m => SIN_FECHAS.primerMes({ meses: ['2027-01'] }, m)), ['2027-01', '2027-01', '']);
+    assert.deepEqual(['2026-12', '2027-02'].map(m => SIN_FECHAS.primerMes({ desde: '2026-12-17' }, m)), ['2027-01', '2027-02']);
+});
+
+test('aviso: a quién le falta registrar el mes que sigue', () => {
+    const falta = (cal, hoy, ...meses) => { const r = cal.porRenovar(meses, hoy); return r && [L.mesesSinAnio(r.tiene), r.falta]; };
+    assert.deepEqual(falta(SIN_FECHAS, '2026-12-31', '2027-01'), ['enero', '2027-02']);
+    assert.deepEqual(falta(SIN_FECHAS, '2027-02-20', '2027-01'), ['enero', '2027-02']);
+    assert.equal(falta(SIN_FECHAS, '2027-01-10', '2027-01', '2027-02'), null, 'al día');
+    assert.equal(falta(SIN_FECHAS, '2027-01-10', '2027-02'), null, 'empieza en febrero: enero no le falta');
+    assert.equal(falta(SIN_FECHAS, '2027-03-05', '2027-01'), null, 'sin fechas puestas, marzo no se reclama');
+    assert.equal(falta(SIN_FECHAS, '2027-01-10'), null, 'no se sabe qué meses tiene');
+    assert.equal(SIN_FECHAS.porRenovar(null, '2027-01-10'), null);
+    assert.equal(falta(CON_FECHAS, '2027-03-10', '2027-01'), null, 'la academia ya cerró');
+    assert.equal(falta(CON_FECHAS, '2027-12-01', '2027-01', '2027-02'), null, 'es otro verano');
+    assert.deepEqual(falta(CON_FECHAS, '2028-01-10', '2028-02', '2028-01'), ['enero y febrero', '2028-03'], 'ese año siguen en marzo');
+    assert.deepEqual(falta(CON_FECHAS, '2028-03-02', '2028-01'), ['enero', '2028-03'], 'febrero ya pasó');
 });
 
 test('colecta: importes, meses y totales', () => {
@@ -289,12 +317,7 @@ test('colecta: importes, meses y totales', () => {
     assert.equal(L.importeBonito(120), 'S/ 120');
     assert.equal(L.textoMeses(['2027-02', '2027-01']), 'enero y febrero 2027');
     assert.equal(L.textoMeses(['2026-12', '2027-01']), 'diciembre 2026 y enero 2027');
-    assert.deepEqual(L.mesesParaElegir('2026-12-29'), ['2027-01', '2027-02'], 'solo enero y febrero');
-    assert.deepEqual(L.mesesParaElegir('2027-01-31'), ['2027-01', '2027-02']);
-    assert.deepEqual(L.mesesParaElegir('2027-02-01'), ['2027-01', '2027-02', '2027-03'], 'marzo recién desde febrero');
-    assert.deepEqual(L.mesesParaElegir('2027-03-31'), ['2027-01', '2027-02', '2027-03']);
-    assert.deepEqual(L.mesesParaElegir('2027-04-01'), ['2028-01', '2028-02']);
-    assert.deepEqual(L.mesesParaElegir('2026-12-29', ['2026-12', '2027-01']), ['2026-12', '2027-01', '2027-02'], 'no esconde el mes de un cobro anterior');
+    assert.equal(L.mesesSinAnio(['2027-03', '2027-01', '2027-02']), 'enero, febrero y marzo');
     assert.deepEqual(L.resumenColecta([
         { importe: 0.1, forma_pago: 'yape' }, { importe: '0.20', forma_pago: 'yape' }, { importe: 100, forma_pago: 'efectivo' }
     ]), { cantidad: 3, total: 100.3, yape: 0.3, efectivo: 100 });
@@ -336,19 +359,52 @@ test('colecta: validar la inscripción', () => {
         ['Escribe el nombre del grupo.']);
 });
 
-test('temporada: solo hay clases de enero a marzo', () => {
-    assert.deepEqual(['2027-01', '2027-02-10', '2027-03-31', '2027-04', '2026-12-31'].map(L.hayClases), [true, true, true, false, false]);
-    assert.deepEqual(['2026-12', '2027-01', '2027-03', '2027-04', '2027-07', '2027-08'].map(L.mesDeClases), ['2027-01', '2027-01', '2027-03', '2027-03', '2027-03', '2028-01']);
-    assert.equal(L.moverMesDeClases('2027-01', 1), '2027-02');
-    assert.equal(L.moverMesDeClases('2027-03', 1), '2028-01');
-    assert.equal(L.moverMesDeClases('2027-01', -1), '2026-03');
-    assert.equal(L.moverMesDeClases('2026-12', 1), '2027-01');
+test('mientras no se pongan las fechas, hay clases de enero a marzo', () => {
+    const c = SIN_FECHAS;
+    assert.deepEqual(['2026-12-31', '2027-01-01', '2027-02-10', '2027-03-31', '2027-04-01'].map(c.hayClases), [false, true, true, true, false]);
+    assert.deepEqual(['2026-12', '2027-01', '2027-03', '2027-04', '2027-07', '2027-08'].map(c.cercano), ['2027-01', '2027-01', '2027-03', '2027-03', '2027-03', '2028-01']);
+    assert.deepEqual(['2026-12-31', '2027-02-10', '2027-03-10', '2027-06-01', '2027-09-01'].map(c.actual), ['2027-01', '2027-02', '2027-02', '2027-02', '2028-01'], 'marzo no es seguro');
+    assert.deepEqual([['2027-01', 1], ['2027-03', 1], ['2027-01', -1], ['2026-12', 1]].map(([mes, paso]) => c.mover(mes, paso)), ['2027-02', '2028-01', '2026-03', '2027-01']);
+    assert.deepEqual(['2026-12-31', '2027-03-31', '2027-04-01'].map(d => [c.vigente(d).anio, c.vigente(d).puesta]), [[2027, false], [2027, false], [2028, false]]);
+    assert.deepEqual(c.mesesParaElegir('2026-12-29'), ['2027-01', '2027-02'], 'solo enero y febrero');
+    assert.deepEqual(c.mesesParaElegir('2027-01-31'), ['2027-01', '2027-02']);
+    assert.deepEqual(c.mesesParaElegir('2027-02-01'), ['2027-01', '2027-02', '2027-03'], 'marzo recién desde febrero');
+    assert.deepEqual(c.mesesParaElegir('2027-03-31'), ['2027-01', '2027-02', '2027-03']);
+    assert.deepEqual(c.mesesParaElegir('2027-04-01'), ['2028-01', '2028-02']);
+    assert.deepEqual(c.mesesParaElegir('2026-12-29', ['2026-12', '2027-01']), ['2026-12', '2027-01', '2027-02'], 'no esconde el mes de un cobro anterior');
+});
+
+test('con las fechas puestas solo hay clases desde que abre hasta que cierra', () => {
+    const c = CON_FECHAS;
+    assert.deepEqual(['2027-01-03', '2027-01-04', '2027-02-28', '2027-03-01', '2027-12-12', '2027-12-13', '2028-03-15', '2028-03-16'].map(c.hayClases), [false, true, true, false, false, true, true, false]);
+    assert.deepEqual(['2026-12', '2027-03', '2027-07', '2027-08', '2027-12', '2028-04'].map(c.cercano), ['2027-01', '2027-02', '2027-02', '2027-12', '2027-12', '2028-03']);
+    assert.deepEqual(['2027-01-02', '2027-03-10', '2027-12-20', '2028-03-10', '2028-04-01'].map(c.actual), ['2027-01', '2027-02', '2027-12', '2028-03', '2028-03']);
+    assert.deepEqual([['2027-02', 1], ['2027-12', -1], ['2028-03', 1]].map(([mes, paso]) => c.mover(mes, paso)), ['2027-12', '2027-02', '2029-01']);
+    assert.deepEqual(['2027-03-30', '2027-03-31'].map(d => c.vigente(d).anio), [2027, 2028], 'se espera un mes después de cerrar');
+    assert.deepEqual(c.mesesParaElegir('2027-02-10'), ['2027-01', '2027-02'], 'cierra en febrero: marzo no sale');
+    assert.deepEqual(c.mesesParaElegir('2027-03-20'), ['2027-01', '2027-02'], 'un pago atrasado');
+    assert.deepEqual(c.mesesParaElegir('2027-10-01'), ['2027-12', '2028-01', '2028-02', '2028-03']);
+});
+
+test('fechas que escribe el administrador', () => {
+    const v = (abre, cierra) => L.validarTemporada({ abre, cierra }, 2027)[0] || 'bien';
+    assert.equal(v('2027-01-04', '2027-02-28'), 'bien');
+    assert.equal(v('2026-12-14', '2027-03-31'), 'bien');
+    assert.deepEqual(L.validarTemporada({ abre: '', cierra: '' }, 2027), ['Elige el día en que abre.', 'Elige el último día de clases.']);
+    assert.match(v('2027-02-28', '2027-01-04'), /después del día en que abre/);
+    assert.match(v('2027-01-04', '2027-01-04'), /después del día en que abre/);
+    assert.match(v('2028-01-03', '2028-02-28'), /son las fechas del verano 2027/, 'puso otro año');
+    assert.match(v('2027-01-04', '2028-02-28'), /son las fechas del verano 2027/);
+    assert.match(v('2027-01-04', '2027-08-15'), /son las fechas del verano 2027/);
+    assert.match(v('2026-08-10', '2027-07-15'), /más de 6 meses/);
+    assert.equal(v('2027-02-30', '2027-03-15'), 'Elige el día en que abre.', 'ese día no existe');
 });
 
 test('antes de la primera lista del mes no se reclama ninguna clase', () => {
     const base = { grupo: GRUPO, mes: '2027-01', hoy: '2027-01-08', alumnos: [ANA], clases: [], asistencias: [] };
     assert.deepEqual(L.armarListaMes({ ...base, empezo: '' }).columnas, [], 'nadie pasó lista todavía');
     assert.deepEqual(L.armarListaMes({ ...base, empezo: '2027-01-04' }).pendientes, ['2027-01-04', '2027-01-06', '2027-01-08'], 'el feriado del 1 no cuenta');
+    assert.deepEqual(L.armarListaMes({ ...base, hoy: '2027-01-20', empezo: '2027-01-04', cierra: '2027-01-11' }).pendientes, ['2027-01-04', '2027-01-06', '2027-01-08', '2027-01-11'], 'después de cerrar no hay más clases');
     const dia = { grupo: GRUPO, clase: null, hoy: '2027-01-08', ahora: 17 * 60 };
     assert.equal(L.estadoDelDia({ ...dia, fecha: '2027-01-01', empezo: false }).texto, 'Sin lista');
     assert.equal(L.estadoDelDia({ ...dia, fecha: '2027-01-08', empezo: false }).texto, 'Sin lista');

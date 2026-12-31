@@ -11,7 +11,7 @@
 --    Pon el correo y una contraseña de cada persona y marca "Auto Confirm User".
 -- 3. Dale permiso a cada correo con el ejemplo del final de este archivo.
 --    Roles:
---      admin     → todo, también crear y cambiar horarios, y eliminar para siempre.
+--      admin     → todo, también crear y cambiar horarios, poner cuándo abre y cierra la academia, y eliminar para siempre.
 --      recepcion → inscribir y cobrar (colecta), registrar y editar alumnos, y pasar lista.
 --      profesor  → pasar lista y ver alumnos y horarios. No ve la colecta.
 -- 4. Authentication → Sign In / Providers → apaga "Allow new users to sign up",
@@ -114,6 +114,9 @@ create table if not exists public.academia_inscripciones (
     actualizado_en timestamptz not null default now(),
     constraint academia_inscripciones_unica unique (alumno_id, grupo_id)
 );
+-- Los meses en que está inscrito en ese horario ('2027-01', '2027-02'). Vacío = no se sabe hasta cuándo:
+-- sale en las listas desde que empezó hasta que cierre la academia.
+alter table public.academia_inscripciones add column if not exists meses text[];
 create index if not exists academia_inscripciones_grupo on public.academia_inscripciones (grupo_id);
 
 -- Cada clase en que se pasó lista. 'suspendida' = ese día no hubo clase (feriado, lluvia, piscina cerrada).
@@ -181,9 +184,28 @@ alter table public.academia_colecta add constraint academia_colecta_forma_valida
 alter table public.academia_colecta drop constraint if exists academia_colecta_yape_valido;
 alter table public.academia_colecta add constraint academia_colecta_yape_valido
     check (case when forma_pago = 'mixto' then importe_yape is not null and importe_yape > 0 and importe_yape < importe else importe_yape is null end);
+-- También se agregaron después, y son opcionales: el número de Yape con que se ubica el pago
+-- y el medio de informes (por dónde llegó la familia: Facebook, recomendación...).
+alter table public.academia_colecta add column if not exists numero_yape text;
+alter table public.academia_colecta add column if not exists medio text;
 create index if not exists academia_colecta_fecha on public.academia_colecta (fecha);
 create index if not exists academia_colecta_alumno on public.academia_colecta (alumno_id);
 create index if not exists academia_colecta_grupo on public.academia_colecta (grupo_id);
+
+-- Cuándo abre y cuándo cierra la academia: una fila por año (el año en que cierra). Las pone el administrador
+-- desde la página, en Horarios. El verano va de agosto a julio, por si algún año abre en diciembre.
+create table if not exists public.academia_temporadas (
+    anio smallint primary key,
+    abre date not null,
+    cierra date not null,
+    actualizado_en timestamptz not null default now(),
+    actualizado_por text,
+    constraint academia_temporadas_fechas_validas check (
+        cierra > abre and cierra - abre <= 200
+        and extract(year from cierra) = anio and extract(month from cierra) <= 7
+        and abre >= make_date(anio - 1, 8, 1)
+    )
+);
 
 -- ---------- Quién es quién ----------
 
@@ -230,6 +252,10 @@ drop trigger if exists academia_colecta_cambio on public.academia_colecta;
 create trigger academia_colecta_cambio before insert or update on public.academia_colecta
     for each row execute function public.academia_marcar_cambio();
 
+drop trigger if exists academia_temporadas_cambio on public.academia_temporadas;
+create trigger academia_temporadas_cambio before insert or update on public.academia_temporadas
+    for each row execute function public.academia_marcar_cambio();
+
 
 -- ---------- Permisos (nada público) ----------
 alter table public.academia_usuarios enable row level security;
@@ -240,13 +266,17 @@ alter table public.academia_inscripciones enable row level security;
 alter table public.academia_clases enable row level security;
 alter table public.academia_asistencias enable row level security;
 alter table public.academia_colecta enable row level security;
+alter table public.academia_temporadas enable row level security;
 
 revoke all on public.academia_usuarios, public.academia_grupos, public.academia_alumnos, public.academia_apoderados,
-    public.academia_inscripciones, public.academia_clases, public.academia_asistencias, public.academia_colecta from anon;
+    public.academia_inscripciones, public.academia_clases, public.academia_asistencias, public.academia_colecta,
+    public.academia_temporadas from anon;
 revoke all on public.academia_usuarios from authenticated;
 grant select on public.academia_usuarios to authenticated;
 grant select, insert, update, delete on public.academia_grupos, public.academia_alumnos, public.academia_apoderados,
     public.academia_inscripciones, public.academia_clases, public.academia_asistencias, public.academia_colecta to authenticated;
+revoke all on public.academia_temporadas from authenticated;
+grant select, insert, update on public.academia_temporadas to authenticated;
 
 -- El personal activo ve los nombres de sus compañeros (para mostrar "Lista guardada por Ana").
 -- Alguien sin permiso solo ve su propia fila, para que la página le diga que no tiene acceso.
@@ -268,6 +298,16 @@ drop policy if exists ver on public.academia_clases;
 create policy ver on public.academia_clases for select to authenticated using ((select public.academia_rol()) is not null);
 drop policy if exists ver on public.academia_asistencias;
 create policy ver on public.academia_asistencias for select to authenticated using ((select public.academia_rol()) is not null);
+
+-- Las fechas de la academia: todos las ven, solo admin las pone.
+drop policy if exists ver on public.academia_temporadas;
+create policy ver on public.academia_temporadas for select to authenticated using ((select public.academia_rol()) is not null);
+drop policy if exists crear on public.academia_temporadas;
+create policy crear on public.academia_temporadas for insert to authenticated
+    with check ((select public.academia_rol()) = 'admin');
+drop policy if exists cambiar on public.academia_temporadas;
+create policy cambiar on public.academia_temporadas for update to authenticated
+    using ((select public.academia_rol()) = 'admin') with check ((select public.academia_rol()) = 'admin');
 
 -- La colecta (plata y recibos) no la ven los profesores.
 drop policy if exists ver on public.academia_colecta;
@@ -346,7 +386,8 @@ create policy borrar on public.academia_asistencias for delete to authenticated
 -- ---------- Guardar en un solo paso (si se corta la señal, no queda a medias) ----------
 
 -- Guarda la lista de una clase: quién vino y quién faltó, o que ese día no hubo clase.
--- p_marcas: [{"alumno_id": "...", "estado": "vino" | "falto"}, ...]
+-- p_marcas: [{"alumno_id": "...", "estado": "vino" | "falto" | null}, ...]. null borra la marca que tenía:
+-- pasa con quien no está inscrito ese mes, porque a ellos solo se les marca si vinieron.
 create or replace function public.academia_guardar_lista(
     p_grupo uuid,
     p_fecha date,
@@ -381,9 +422,13 @@ begin
     if p_estado = 'suspendida' then
         delete from public.academia_asistencias a where a.clase_id = v_clase.id;
     else
+        delete from public.academia_asistencias a
+        using jsonb_array_elements(coalesce(p_marcas, '[]'::jsonb)) as m
+        where a.clase_id = v_clase.id and a.alumno_id = (m ->> 'alumno_id')::uuid and m ->> 'estado' is null;
         insert into public.academia_asistencias as a (clase_id, alumno_id, estado)
         select v_clase.id, (m ->> 'alumno_id')::uuid, m ->> 'estado'
         from jsonb_array_elements(coalesce(p_marcas, '[]'::jsonb)) as m
+        where m ->> 'estado' is not null
         on conflict (clase_id, alumno_id) do update set estado = excluded.estado;
     end if;
 
@@ -410,6 +455,68 @@ begin
 end;
 $$;
 
+-- Revisa los meses inscritos ('2027-01', '2027-02', ...) y devuelve el primer día del primero.   
+create or replace function public.academia_primer_mes(p_meses text[])  
+returns date  
+language plpgsql  
+immutable   
+set search_path = ''   
+as $$   
+begin   
+    if coalesce(cardinality(p_meses), 0) = 0
+       or exists (select 1 from unnest(p_meses) as m where m is null or m !~ '^20[0-9]{2}-(0[1-9]|1[0-2])$') then
+        raise exception 'Elige el mes inscrito.' using errcode = '22023';
+    end if;
+    return ((select min(m) from unnest(p_meses) as m) || '-01')::date;
+end;       
+$$;       
+
+-- El primer mes del verano de ese día. Va de agosto a julio: diciembre ya es del verano siguiente.
+create or replace function public.academia_inicio_verano(p_dia date)
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+    select to_char(p_dia - interval '7 months', 'YYYY') || '-08'
+$$;
+
+-- Junta los meses en que ya estaba inscrito con los nuevos. Si no se sabía hasta cuándo (null),
+-- cuenta los de ese mismo verano desde que empezó, para que no salga de las listas en que ya estaba.
+create or replace function public.academia_sumar_meses(p_antes text[], p_desde date, p_nuevos text[])
+returns text[]
+language sql
+stable
+set search_path = ''
+as $$
+    select array(
+        select unnest(p_antes)
+        union
+        select unnest(p_nuevos)
+        union
+        select to_char(d, 'YYYY-MM')
+          from (select public.academia_primer_mes(p_nuevos)::timestamp as primero) as n
+         cross join generate_series(greatest(date_trunc('month', p_desde::timestamp), date_trunc('year', n.primero)), n.primero, interval '1 month') as d
+         where p_antes is null
+           and to_char(p_desde, 'YYYY-MM') >= public.academia_inicio_verano(n.primero::date)
+        order by 1
+    )
+$$;
+
+-- Los meses que el alumno pagó en ese horario, o null si no tiene ningún cobro ahí.
+create or replace function public.academia_meses_pagados(p_alumno uuid, p_grupo uuid)
+returns text[]
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+    select array_agg(distinct m order by m)
+      from public.academia_colecta c
+     cross join unnest(c.meses) as m
+     where c.alumno_id = p_alumno and c.grupo_id = p_grupo
+$$;
+
 -- Guarda un alumno con sus apoderados y sus horarios. p_id null = alumno nuevo.
 create or replace function public.academia_guardar_alumno(
     p_id uuid,
@@ -429,6 +536,7 @@ declare
     v_nacimiento date := nullif(p_alumno ->> 'fecha_nacimiento', '')::date;
     v_edad smallint := case when v_nacimiento is null then nullif(p_alumno ->> 'edad', '')::smallint end;
     v_desde date;
+    v_meses text[];
 begin
     if coalesce((select public.academia_rol()), '') not in ('admin', 'recepcion') then
         raise exception 'Tu usuario no puede registrar ni cambiar alumnos.' using errcode = '42501';
@@ -480,11 +588,29 @@ begin
            t.orden
     from jsonb_array_elements(coalesce(p_apoderados, '[]'::jsonb)) with ordinality as t (a, orden);
 
-    -- Si todavía no empieza (se inscribió para un mes que no llega), el horario nuevo conserva esa fecha.
-    select greatest(v_hoy, coalesce(min(i.desde) filter (where i.grupo_id <> all (coalesce(p_grupos, '{}'::uuid[]))), min(i.desde)))
-      into v_desde
-      from public.academia_inscripciones i
-     where i.alumno_id = v_id and i.activo;
+    -- El horario nuevo recibe lo que tenía el que deja (o los que ya tiene, si solo se le agrega otro):
+    -- desde cuándo empieza y en qué meses de este verano está inscrito.
+    with actuales as (
+        select i.desde, i.meses, i.grupo_id <> all (coalesce(p_grupos, '{}'::uuid[])) as lo_deja
+          from public.academia_inscripciones i
+         where i.alumno_id = v_id and i.activo
+    ), origen as (
+        select a.desde, a.meses from actuales a where a.lo_deja or not exists (select 1 from actuales where lo_deja)
+    )
+    select greatest(v_hoy, min(o.desde)),
+           case when count(*) = count(o.meses) then array(
+               select distinct m from origen x cross join unnest(x.meses) as m where m >= public.academia_inicio_verano(v_hoy) order by m
+           ) end
+      into v_desde, v_meses
+      from origen o;
+    -- Solo pasan los meses que faltan. Si ya no le queda ninguno conserva los que tuvo: así se nota que falta registrarlo.
+    if exists (select 1 from unnest(v_meses) as m where m >= to_char(v_hoy, 'YYYY-MM')) then
+        v_meses := array(select m from unnest(v_meses) as m where m >= to_char(v_hoy, 'YYYY-MM') order by m);
+    end if;
+    v_meses := nullif(v_meses, '{}');
+    if v_meses is not null then
+        v_desde := public.academia_primer_mes(v_meses);
+    end if;
 
     update public.academia_inscripciones
        set activo = false, actualizado_en = now()
@@ -492,12 +618,13 @@ begin
        and activo
        and grupo_id <> all (coalesce(p_grupos, '{}'::uuid[]));
 
-    insert into public.academia_inscripciones as i (alumno_id, grupo_id, activo, desde)
-    select v_id, g.grupo_id, true, v_desde
+    insert into public.academia_inscripciones as i (alumno_id, grupo_id, activo, desde, meses)
+    select v_id, g.grupo_id, true, v_desde, v_meses
     from unnest(coalesce(p_grupos, '{}'::uuid[])) as g (grupo_id)
     on conflict (alumno_id, grupo_id) do update
         set activo = true,
             desde = case when i.activo then i.desde else excluded.desde end,
+            meses = case when i.activo then i.meses else excluded.meses end,
             actualizado_en = now();
 
     perform public.academia_colecta_al_dia(v_id);
@@ -505,20 +632,62 @@ begin
 end;
 $$;
 
--- Pone al alumno en un horario desde el primer mes inscrito. Si ya estaba, se queda con la fecha más antigua.
-create or replace function public.academia_poner_en_horario(p_alumno uuid, p_grupo uuid, p_desde date)
+-- Inscribe al alumno en un horario para esos meses. Si ya estaba, se suman a los que tenía.
+drop function if exists public.academia_poner_en_horario(uuid, uuid, date);
+create or replace function public.academia_poner_en_horario(p_alumno uuid, p_grupo uuid, p_meses text[])
 returns void
 language sql
 security invoker
 set search_path = ''
 as $$
-    insert into public.academia_inscripciones as i (alumno_id, grupo_id, activo, desde)
-    values (p_alumno, p_grupo, true, p_desde)
+    insert into public.academia_inscripciones as i (alumno_id, grupo_id, activo, desde, meses)
+    values (p_alumno, p_grupo, true, public.academia_primer_mes(p_meses), public.academia_sumar_meses('{}', null, p_meses))
     on conflict (alumno_id, grupo_id) do update
         set activo = true,
             desde = case when i.activo then least(i.desde, excluded.desde) else excluded.desde end,
+            meses = case when i.activo then public.academia_sumar_meses(i.meses, i.desde, excluded.meses) else excluded.meses end,
             actualizado_en = now();
 $$;
+
+-- Cuando se corrige o se elimina un cobro: quita los meses que ya no paga, salvo los que cubre otro cobro
+-- de ese mismo horario. Si no le queda ningún cobro ahí, no toca nada.
+create or replace function public.academia_ajustar_meses(p_alumno uuid, p_grupo uuid, p_quitar text[])
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$
+    update public.academia_inscripciones i
+       set meses = q.meses, desde = public.academia_primer_mes(q.meses), actualizado_en = now()
+      from (
+          select n.id, array(
+                     select m from unnest(n.meses) as m where m <> all (p_quitar)
+                     union
+                     select unnest(p.meses)
+                     order by 1
+                 ) as meses
+            from public.academia_inscripciones n
+           cross join (select public.academia_meses_pagados(p_alumno, p_grupo) as meses) as p
+           where n.alumno_id = p_alumno and n.grupo_id = p_grupo and p.meses is not null
+      ) as q
+     where i.id = q.id
+$$;
+
+-- Si se eliminó un cobro por error (otro alumno, otro mes), el alumno sale de la lista de los meses que solo pagaba con ese.
+create or replace function public.academia_cobro_eliminado()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+    perform public.academia_ajustar_meses(old.alumno_id, old.grupo_id, old.meses);
+    return null;
+end;
+$$;
+drop trigger if exists academia_colecta_eliminada on public.academia_colecta;
+create trigger academia_colecta_eliminada after delete on public.academia_colecta
+    for each row execute function public.academia_cobro_eliminado();
 
 -- El curso y el horario escritos como en la página: 'Natación Básico' y 'Mar, Jue · 3:30 a 5:00 pm'.
 create or replace function public.academia_textos_horario(p_grupo uuid)
@@ -573,22 +742,6 @@ as $$
       join nuevos n using (alumno_id)
      cross join lateral public.academia_textos_horario(n.grupo_id) as t
      where c.id = v.id and not v.sigue
-$$;
-
--- Revisa los meses inscritos ('2027-01', '2027-02', ...) y devuelve el primer día del primero.
-create or replace function public.academia_primer_mes(p_meses text[])
-returns date
-language plpgsql
-immutable
-set search_path = ''
-as $$
-begin
-    if coalesce(cardinality(p_meses), 0) = 0
-       or exists (select 1 from unnest(p_meses) as m where m is null or m !~ '^20[0-9]{2}-(0[1-9]|1[0-2])$') then
-        raise exception 'Elige el mes inscrito.' using errcode = '22023';
-    end if;
-    return ((select min(m) from unnest(p_meses) as m) || '-01')::date;
-end;
 $$;
 
 -- Horario escrito en el mismo formulario: si ya existe uno igual usa ese; si no, lo crea (solo admin).
@@ -653,7 +806,6 @@ declare
     v_documento text;
     v_edad smallint;
     v_meses text[] := array(select distinct m from jsonb_array_elements_text(p_pago -> 'meses') as m order by m);
-    v_desde date := public.academia_primer_mes(v_meses);
 begin
     if coalesce((select public.academia_rol()), '') not in ('admin', 'recepcion') then
         raise exception 'Tu usuario no puede inscribir alumnos.' using errcode = '42501';
@@ -690,11 +842,11 @@ begin
         update public.academia_alumnos set activo = true where id = v_alumno and not activo;
     end if;
 
-    perform public.academia_poner_en_horario(v_alumno, v_grupo, v_desde);
+    perform public.academia_poner_en_horario(v_alumno, v_grupo, v_meses);
 
     insert into public.academia_colecta (
         id, fecha, recibo, alumno_id, grupo_id, alumno, apoderado, contacto, edad, curso, horario,
-        meses, importe, forma_pago, importe_yape, asesor, promo, creado_por
+        meses, importe, forma_pago, importe_yape, numero_yape, asesor, promo, medio, creado_por
     )
     values (
         p_id,
@@ -712,8 +864,10 @@ begin
         (p_pago ->> 'importe')::numeric,
         p_pago ->> 'forma_pago',
         case when p_pago ->> 'forma_pago' = 'mixto' then nullif(p_pago ->> 'importe_yape', '')::numeric end,
+        case when p_pago ->> 'forma_pago' <> 'efectivo' then nullif(trim(coalesce(p_pago ->> 'numero_yape', '')), '') end,
         nullif(trim(coalesce(p_pago ->> 'asesor', '')), ''),
         nullif(trim(coalesce(p_pago ->> 'promo', '')), ''),
+        nullif(trim(coalesce(p_pago ->> 'medio', '')), ''),
         lower(auth.jwt() ->> 'email')
     )
     returning * into v_fila;
@@ -744,7 +898,6 @@ declare
     v_cobro public.academia_colecta;
     v_alumno uuid := p_alumno_id;
     v_grupo uuid := p_grupo;
-    v_desde date := public.academia_primer_mes(p_meses);
 begin
     if coalesce((select public.academia_rol()), '') not in ('admin', 'recepcion') then
         raise exception 'Tu usuario no puede inscribir alumnos.' using errcode = '42501';
@@ -769,7 +922,7 @@ begin
     end if;
 
     update public.academia_alumnos set activo = true where id = v_alumno and not activo;
-    perform public.academia_poner_en_horario(v_alumno, v_grupo, v_desde);
+    perform public.academia_poner_en_horario(v_alumno, v_grupo, p_meses);
     return jsonb_build_object('alumno_id', v_alumno, 'grupo_id', v_grupo, 'cobro', null);
 end;
 $$;
@@ -785,11 +938,11 @@ declare
     v_antes public.academia_colecta;
     v_fila public.academia_colecta;
     v_meses text[] := array(select distinct m from jsonb_array_elements_text(p_pago -> 'meses') as m order by m);
-    v_desde date := public.academia_primer_mes(v_meses);
 begin
     if coalesce((select public.academia_rol()), '') not in ('admin', 'recepcion') then
         raise exception 'Tu usuario no puede cambiar la colecta.' using errcode = '42501';
     end if;
+    perform public.academia_primer_mes(v_meses);
     select * into v_antes from public.academia_colecta where id = p_id for update;
     if not found then
         raise exception 'Ese recibo ya no existe. Actualiza los datos.' using errcode = 'P0002';
@@ -804,6 +957,11 @@ begin
         importe_yape = case when p_pago ->> 'forma_pago' = 'mixto' then nullif(p_pago ->> 'importe_yape', '')::numeric end,
         asesor = nullif(trim(coalesce(p_pago ->> 'asesor', '')), ''),
         promo = nullif(trim(coalesce(p_pago ->> 'promo', '')), ''),
+        -- Un celular que sigue con la página de antes no manda estos dos datos: se quedan los que ya estaban.
+        numero_yape = case when p_pago ->> 'forma_pago' = 'efectivo' then null
+                           when p_pago -> 'numero_yape' is null then numero_yape
+                           else nullif(trim(coalesce(p_pago ->> 'numero_yape', '')), '') end,
+        medio = case when p_pago -> 'medio' is null then medio else nullif(trim(coalesce(p_pago ->> 'medio', '')), '') end,
         grupo_id = coalesce(p_grupo, grupo_id),
         curso = case when p_grupo is not null and p_grupo is distinct from v_antes.grupo_id then p_pago ->> 'curso' else curso end,
         horario = case when p_grupo is not null and p_grupo is distinct from v_antes.grupo_id then p_pago ->> 'horario' else horario end
@@ -817,22 +975,12 @@ begin
                set activo = false, actualizado_en = now()
              where i.alumno_id = v_fila.alumno_id
                and i.grupo_id = v_antes.grupo_id
-               and not exists (
-                   select 1 from public.academia_colecta c
-                   where c.alumno_id = i.alumno_id and c.grupo_id = i.grupo_id
-               );
-            perform public.academia_poner_en_horario(v_fila.alumno_id, v_fila.grupo_id, v_desde);
+               and public.academia_meses_pagados(i.alumno_id, i.grupo_id) is null;
+            perform public.academia_ajustar_meses(v_fila.alumno_id, v_antes.grupo_id, v_antes.meses);
+            perform public.academia_poner_en_horario(v_fila.alumno_id, v_fila.grupo_id, v_meses);
         elsif v_antes.meses is distinct from v_meses then
-            -- Cambió el mes: se corrige desde cuándo sale en la lista, solo si esa fecha la puso este cobro.
-            update public.academia_inscripciones i
-               set desde = (
-                       select min(public.academia_primer_mes(c.meses)) from public.academia_colecta c
-                       where c.alumno_id = i.alumno_id and c.grupo_id = i.grupo_id
-                   ),
-                   actualizado_en = now()
-             where i.alumno_id = v_fila.alumno_id
-               and i.grupo_id = v_fila.grupo_id
-               and (i.desde = public.academia_primer_mes(v_antes.meses) or i.desde > v_desde);
+            -- Cambió el mes: el alumno pasa a la lista de los meses correctos.
+            perform public.academia_ajustar_meses(v_fila.alumno_id, v_fila.grupo_id, v_antes.meses);
         end if;
     end if;
 
@@ -891,7 +1039,12 @@ grant execute on function public.academia_rol() to authenticated;
 grant execute on function public.academia_guardar_lista(uuid, date, text, text, jsonb) to authenticated;
 grant execute on function public.academia_guardar_alumno(uuid, jsonb, jsonb, uuid[]) to authenticated;
 revoke execute on function public.academia_revisar_nombre(text, text, text) from public, anon;
-revoke execute on function public.academia_poner_en_horario(uuid, uuid, date) from public, anon;
+revoke execute on function public.academia_poner_en_horario(uuid, uuid, text[]) from public, anon;
+revoke execute on function public.academia_inicio_verano(date) from public, anon;
+revoke execute on function public.academia_sumar_meses(text[], date, text[]) from public, anon;
+revoke execute on function public.academia_meses_pagados(uuid, uuid) from public, anon;
+revoke execute on function public.academia_ajustar_meses(uuid, uuid, text[]) from public, anon;
+revoke execute on function public.academia_cobro_eliminado() from public, anon, authenticated;
 revoke execute on function public.academia_textos_horario(uuid) from public, anon;
 revoke execute on function public.academia_colecta_al_dia(uuid) from public, anon;
 revoke execute on function public.academia_primer_mes(text[]) from public, anon;
@@ -902,7 +1055,11 @@ revoke execute on function public.academia_corregir_colecta(uuid, uuid, jsonb) f
 revoke execute on function public.academia_eliminar_alumno(uuid) from public, anon;
 revoke execute on function public.academia_eliminar_grupo(uuid) from public, anon;
 grant execute on function public.academia_revisar_nombre(text, text, text) to authenticated;
-grant execute on function public.academia_poner_en_horario(uuid, uuid, date) to authenticated;
+grant execute on function public.academia_poner_en_horario(uuid, uuid, text[]) to authenticated;
+grant execute on function public.academia_inicio_verano(date) to authenticated;
+grant execute on function public.academia_sumar_meses(text[], date, text[]) to authenticated;
+grant execute on function public.academia_meses_pagados(uuid, uuid) to authenticated;
+grant execute on function public.academia_ajustar_meses(uuid, uuid, text[]) to authenticated;
 grant execute on function public.academia_textos_horario(uuid) to authenticated;
 grant execute on function public.academia_colecta_al_dia(uuid) to authenticated;
 grant execute on function public.academia_primer_mes(text[]) to authenticated;
@@ -916,15 +1073,25 @@ grant execute on function public.academia_eliminar_grupo(uuid) to authenticated;
 -- Pone al día los cobros de quienes ya habían cambiado de horario en su ficha antes de este arreglo.
 do $$ begin perform public.academia_colecta_al_dia(null); end $$;
 
--- De abril a diciembre no hay clases: quien quedó con una fecha de esos meses empieza en el primer mes que pagó
+-- En diciembre de 2026 todavía no había clases: quien quedó con una fecha de ese mes empieza en el primer mes que pagó
 -- en ese horario o, si no pagó, en enero.
 update public.academia_inscripciones i
    set desde = coalesce(
            (select min(public.academia_primer_mes(c.meses))
               from public.academia_colecta c
              where c.alumno_id = i.alumno_id and c.grupo_id = i.grupo_id and public.academia_primer_mes(c.meses) > i.desde),
-           make_date(extract(year from i.desde)::int + 1, 1, 1))
- where i.activo and extract(month from i.desde) > 3;
+           date '2027-01-01')
+ where i.activo and i.desde between date '2026-12-01' and date '2026-12-31';
+
+-- A quienes ya estaban inscritos se les anotan los meses que pagaron en ese horario. Sin pagos queda vacío.
+update public.academia_inscripciones i
+   set meses = public.academia_sumar_meses(null, i.desde, p.meses)
+  from (
+      select n.id, public.academia_meses_pagados(n.alumno_id, n.grupo_id) as meses
+        from public.academia_inscripciones n
+       where n.meses is null
+  ) as p
+ where i.id = p.id and p.meses is not null;
 
 notify pgrst, 'reload schema';
 

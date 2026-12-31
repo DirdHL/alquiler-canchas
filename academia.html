@@ -1,6 +1,5 @@
 <!DOCTYPE html>
 <html lang="es">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -18,19 +17,15 @@
     <div id="sin-red" class="sin-red" role="status" hidden>
         Sin internet. Lo que marques queda guardado en este celular: toca «Guardar lista» cuando vuelva la señal.
     </div>
-
     <div id="app" class="app">
         <main class="pantalla-centro">
             <p class="cargando">Cargando la academia…</p>
         </main>
     </div>
-
     <div id="aviso" class="aviso" role="status" aria-live="polite"></div>
-
     <noscript>
         <p class="sin-js">Esta página necesita JavaScript. Ábrela en Chrome o Safari.</p>
     </noscript>
-
     <!-- Supabase: versión fija a propósito. No cambiar a @2 sin probar antes. -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.min.js"></script>
     <!-- El Excel (ExcelJS) se descarga solo cuando alguien lo pide, para que la página cargue rápido. -->

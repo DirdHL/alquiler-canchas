@@ -384,6 +384,7 @@ button:disabled { cursor: default; opacity: .6; }
 .nota-verde { background: var(--verde-suave); color: var(--verde); }
 .nota-gris { background: var(--gris-suave); color: var(--texto-3); }
 .nota-roja { background: var(--rojo-suave); color: var(--rojo); }
+.nota-con-boton { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 
 .vacio {
     display: flex;
@@ -751,6 +752,11 @@ textarea { min-height: 80px; resize: vertical; }
 .sin-red[hidden] { display: none; }
 
 .sin-js { padding: 24px; text-align: center; }
+
+/* En pantallas muy angostas los botones bajan, para no partir el título a media palabra. */
+@media (max-width: 345px) {
+    .cabecera-fila { flex-wrap: wrap; }
+}
 
 @media (min-width: 600px) {
     body { padding-top: 12px; }

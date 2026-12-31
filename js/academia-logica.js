@@ -11,6 +11,8 @@
     const TIPOS_DOCUMENTO = { DNI: 'DNI', CE: 'Carné de extranjería', PAS: 'Pasaporte' };
     const MAYORIA_DE_EDAD = 18;
     const FORMAS_PAGO = { yape: 'Yape', efectivo: 'Efectivo', mixto: 'Yape y efectivo' };
+    // Medio de informes: por dónde llegó la familia. Los demás se escriben en «Otro».
+    const MEDIOS = ['WhatsApp', 'Facebook', 'Instagram', 'TikTok', 'Presencial', 'Recomendación', 'Volante'];
 
     function normalizar(texto) {
         return String(texto ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -73,25 +75,124 @@
         return fecha.getFullYear() + '-' + dos(fecha.getMonth() + 1);
     }
 
-    // La academia es de verano: hay clases en enero, febrero y, si deciden seguir, marzo. Nunca en los demás meses.
-    function hayClases(fecha) { return Number(String(fecha).slice(5, 7)) <= 3; }
-
-    // El mes de clases más cercano: en abril todavía interesa marzo; en diciembre, el enero que viene.
-    function mesDeClases(mes) {
-        const [y, m] = mes.split('-').map(Number);
-        if (hayClases(mes)) return mes;
-        return m <= 7 ? y + '-03' : (y + 1) + '-01';
-    }
-
-    function moverMesDeClases(mes, paso) {
-        let otro = moverMes(mes, paso);
-        while (!hayClases(otro)) otro = moverMes(otro, paso);
-        return otro;
-    }
-
     function ultimoDiaDelMes(mes) {
         const [y, m] = mes.split('-').map(Number);
         return mes + '-' + dos(new Date(y, m, 0).getDate());
+    }
+
+    // ---------- Cuándo hay clases y en qué meses está inscrito cada alumno ----------
+
+    // La academia es de verano. De agosto a diciembre ya cuenta como el verano que viene, por si un año abre en diciembre.
+    function veranoDe(fecha) {
+        const [y, m] = String(fecha).split('-').map(Number);
+        return m >= 8 ? y + 1 : y;
+    }
+
+    // temporadas: lo que puso el administrador, una fila por año: { anio, abre, cierra }.
+    // El año que todavía no tiene fechas tiene clases de enero a marzo, y para inscribir ofrece enero y febrero
+    // (marzo solo lo hacen a veces).
+    function calendario(temporadas) {
+        const puestas = new Map((temporadas || []).map(t => [Number(t.anio), t]));
+        const mesDe = fecha => String(fecha).slice(0, 7);
+
+        function verano(anio) {
+            const t = puestas.get(anio);
+            if (!t) return { anio, puesta: false, abre: anio + '-01-01', cierra: anio + '-03-31', meses: [anio + '-01', anio + '-02'] };
+            const meses = [];
+            for (let mes = mesDe(t.abre); mes <= mesDe(t.cierra); mes = moverMes(mes, 1)) meses.push(mes);
+            return { anio, puesta: true, abre: t.abre, cierra: t.cierra, meses };
+        }
+
+        // El verano al que pertenece una fecha o un mes.
+        function de(fecha) { return verano(veranoDe(fecha)); }
+
+        function hayClases(fecha) { return fecha >= de(fecha).abre && fecha <= de(fecha).cierra; }
+
+        function conClases(mes) { return mes >= mesDe(de(mes).abre) && mes <= mesDe(de(mes).cierra); }
+
+        // El mes de clases más cercano: antes de abrir, el primero; después de cerrar, el último.
+        function cercano(mes) {
+            if (conClases(mes)) return mes;
+            return mesDe(mes < mesDe(de(mes).abre) ? de(mes).abre : de(mes).cierra);
+        }
+
+        // El mes que se mira para saber quién está inscrito. Sin fechas puestas, en marzo se sigue mirando febrero:
+        // puede que ese año no haya clases en marzo.
+        function actual(hoy) {
+            const mes = cercano(mesDe(hoy));
+            const ultimo = de(mes).meses[de(mes).meses.length - 1];
+            return mes > ultimo ? ultimo : mes;
+        }
+
+        function mover(mes, paso) {
+            let otro = moverMes(mes, paso);
+            while (!conClases(otro)) otro = moverMes(otro, paso);
+            return otro;
+        }
+
+        // El verano que interesa hoy. Después de cerrar se espera un mes: puede faltar un pago, o que alarguen la fecha.
+        function vigente(hoy) {
+            const t = de(hoy);
+            return hoy > (t.puesta ? sumarDias(t.cierra, 30) : t.cierra) ? verano(t.anio + 1) : t;
+        }
+
+        // Los meses que se ofrecen al inscribir. Los ya elegidos se agregan para no esconder el mes de un cobro anterior al corregirlo.
+        function mesesParaElegir(hoy, elegidos = []) {
+            const t = vigente(hoy);
+            // Sin fechas puestas, marzo sale recién desde febrero, por si deciden seguir.
+            const marzo = !t.puesta && mesDe(hoy) >= t.meses[1] ? [t.anio + '-03'] : [];
+            return Array.from(new Set(t.meses.concat(marzo, elegidos))).sort();
+        }
+
+        // Quien no tiene meses anotados empieza cuando se registró o, si ese mes no hay clases (diciembre), en el siguiente que sí.
+        function mesDeInicio(inscripcion) {
+            const mes = mesDe(inscripcion.desde || '');
+            return !mes || conClases(mes) ? mes : mover(mes, 1);
+        }
+
+        // Cómo está el alumno en ese horario ese mes. 'inscrito': sale en la lista. 'despues': empieza más adelante.
+        // 'sin_renovar': solo tiene meses anteriores de ese verano. 'fuera': fue de otro verano.
+        function estado(inscripcion, mes) {
+            const meses = inscripcion.meses || [];
+            if (!meses.length) {
+                const inicio = mesDeInicio(inscripcion);
+                if (inicio > mes) return 'despues';
+                return !inicio || veranoDe(inicio) === veranoDe(mes) ? 'inscrito' : 'fuera';
+            }
+            if (meses.includes(mes)) return 'inscrito';
+            if (meses.some(m => m < mes && veranoDe(m) === veranoDe(mes))) return 'sin_renovar';
+            return meses.some(m => m > mes) ? 'despues' : 'fuera';
+        }
+
+        // El primer mes, desde ese, en que sale en la lista. '' si ya no le queda ninguno.
+        function primerMes(inscripcion, mes) {
+            const meses = inscripcion.meses || [];
+            if (meses.length) return meses.filter(m => m >= mes).sort()[0] || '';
+            const inicio = mesDeInicio(inscripcion);
+            return inicio > mes ? inicio : mes;
+        }
+
+        // De quien solo tiene los primeros meses del verano: cuáles tiene y cuál le falta. null si está al día.
+        function porRenovar(meses, hoy) {
+            const t = vigente(hoy);
+            const tiene = (meses || []).filter(m => veranoDe(m) === t.anio).sort();
+            const falta = tiene.length ? t.meses.find(m => m > tiene[tiene.length - 1] && m >= mesDe(hoy)) : '';
+            return falta ? { tiene, falta } : null;
+        }
+
+        return { de, hayClases, conClases, cercano, actual, mover, vigente, mesesParaElegir, estado, primerMes, porRenovar };
+    }
+
+    // Las fechas que escribe el administrador para el verano de ese año.
+    function validarTemporada({ abre, cierra }, anio) {
+        const errores = [];
+        if (!esFecha(abre)) errores.push('Elige el día en que abre.');
+        if (!esFecha(cierra)) errores.push('Elige el último día de clases.');
+        if (errores.length) return errores;
+        if (cierra <= abre) return ['El último día de clases debe ser después del día en que abre.'];
+        if (partes(cierra).y !== anio || veranoDe(cierra) !== anio || veranoDe(abre) !== anio) return ['Revisa el año y el mes: son las fechas del verano ' + anio + '.'];
+        if (cierra > sumarDias(abre, 200)) return ['Son más de 6 meses. Revisa las fechas.'];
+        return [];
     }
 
     function calcularEdad(nacimiento, hoy) {
@@ -242,10 +343,10 @@
         return fechas;
     }
 
-    // empezo: el día de la primera lista del mes ('' si no hay ninguna). Los días de antes no se cuentan como clases.
-    function armarListaMes({ grupo, mes, hoy, alumnos, clases, asistencias, empezo = mes + '-01' }) {
+    // empezo: el primer día de clases ('' si todavía no empiezan). cierra: el último. Fuera de esos días no hay clases que contar.
+    function armarListaMes({ grupo, mes, hoy, alumnos, clases, asistencias, empezo = mes + '-01', cierra = mes + '-31' }) {
         const hasta = mes < hoy.slice(0, 7) ? null : hoy;
-        const programadas = empezo ? fechasDeClase(grupo.dias, mes, hasta).filter(fecha => fecha >= empezo) : [];
+        const programadas = empezo ? fechasDeClase(grupo.dias, mes, hasta).filter(fecha => fecha >= empezo && fecha <= cierra) : [];
         const porFecha = new Map(clases.map(clase => [clase.fecha, clase]));
         const fechas = Array.from(new Set(programadas.concat(clases.map(clase => clase.fecha)))).sort();
         const marcas = new Map(asistencias.map(a => [a.clase_id + '|' + a.alumno_id, a.estado]));
@@ -295,17 +396,6 @@
         };
     }
 
-    // El mes en que empieza. Quien se anotó en un mes sin clases (diciembre) empieza en enero.
-    function mesDeInicio(inscripcion) {
-        const mes = String(inscripcion.desde || '').slice(0, 7);
-        return !mes || hayClases(mes) ? mes : (Number(mes.slice(0, 4)) + 1) + '-01';
-    }
-
-    // Quien se inscribe para febrero no sale en las listas de enero.
-    function yaEmpezo(inscripcion, mes) {
-        return mesDeInicio(inscripcion) <= mes;
-    }
-
     function historialPrevio(lista, alumnoId, fecha) {
         const fila = lista.filas.find(f => f.alumno.id === alumnoId);
         let faltas = 0;
@@ -336,7 +426,7 @@
         return { texto: 'Primera falta del mes', tono: 'gris' };
     }
 
-    // empezo: si ese mes ya se pasó alguna lista. Antes de la primera no se reclama nada: quizá las clases no empiezan todavía.
+    // empezo: si las clases ya empezaron. Antes no se reclama ninguna lista.
     function estadoDelDia({ grupo, clase, fecha, hoy, ahora, empezo = true }) {
         if (clase && clase.estado === 'suspendida') {
             return { tipo: 'suspendida', texto: 'No hubo clase' + (clase.motivo ? ': ' + clase.motivo : '') };
@@ -466,21 +556,16 @@
         return 'S/ ' + soles + (centimos % 100 ? '.' + dos(centimos % 100) : '');
     }
 
+    // Sin el año: 'enero y febrero'.
+    function mesesSinAnio(meses) {
+        return listaNombres(meses.slice().sort().map(m => MESES[Number(m.slice(5)) - 1]));
+    }
+
     function textoMeses(meses) {
         const orden = (meses || []).slice().sort();
         if (!orden.length) return '';
         const mismoAnio = orden.every(m => m.slice(0, 4) === orden[0].slice(0, 4));
-        if (!mismoAnio) return listaNombres(orden.map(nombreMes));
-        return listaNombres(orden.map(m => MESES[Number(m.slice(5)) - 1])) + ' ' + orden[0].slice(0, 4);
-    }
-
-    // Se ofrecen enero y febrero. Marzo sale recién desde febrero, por si deciden seguir; en abril salen los del año siguiente.
-    // Los ya elegidos se agregan para no esconder el mes de un cobro anterior al corregirlo.
-    function mesesParaElegir(hoy, elegidos = []) {
-        const { y, m } = partes(hoy);
-        const anio = m <= 3 ? y : y + 1;
-        const meses = [anio + '-01', anio + '-02'].concat(m === 2 || m === 3 ? [anio + '-03'] : []);
-        return Array.from(new Set(meses.concat(elegidos))).sort();
+        return mismoAnio ? mesesSinAnio(orden) + ' ' + orden[0].slice(0, 4) : listaNombres(orden.map(nombreMes));
     }
 
     function textoCurso(grupo) {
@@ -586,13 +671,13 @@
     }
 
     const api = {
-        DIAS, DIAS_CORTOS, DIAS_MINI, MESES, DEPORTES, PARENTESCOS, TIPOS_DOCUMENTO, MAYORIA_DE_EDAD, FORMAS_PAGO,
-        normalizar, soloDigitos, fechaISO, esFecha, diaSemana, sumarDias, fechaCorta, fechaLarga, nombreMes, moverMes, hayClases, mesDeClases, moverMesDeClases, ultimoDiaDelMes,
+        DIAS, DIAS_CORTOS, DIAS_MINI, MESES, DEPORTES, PARENTESCOS, TIPOS_DOCUMENTO, MAYORIA_DE_EDAD, FORMAS_PAGO, MEDIOS,
+        normalizar, soloDigitos, fechaISO, esFecha, diaSemana, sumarDias, fechaCorta, fechaLarga, nombreMes, moverMes, ultimoDiaDelMes, veranoDe, calendario, validarTemporada,
         calcularEdad, edadDe, edadEscrita, leerEdad, esMenor, textoEdad, validarDocumento, limpiarDocumento, limpiarCelular, celularValido, celularBonito,
         minutos, horaCorta, rangoHoras, textoDias, nombreCompleto, nombreCorto, primerNombre, iniciales, listaNombres,
-        ordenarAlumnos, ordenarGrupos, ordenarPorNombre, fechasDeClase, armarListaMes, mesDeInicio, yaEmpezo, historialPrevio, notaPrevia, notaConFaltaDeHoy,
+        ordenarAlumnos, ordenarGrupos, ordenarPorNombre, fechasDeClase, armarListaMes, historialPrevio, notaPrevia, notaConFaltaDeHoy,
         estadoDelDia, contactoDe, enlaceWhatsApp, mensajeFalta, mensajeFaltasDelMes, validarAlumno, validarGrupo,
-        mismoNombre, alumnosParecidos, claveRecibo, siguienteRecibo, leerImporte, importeBonito, textoMeses, mesesParaElegir, textoCurso, textoHorario,
+        mismoNombre, alumnosParecidos, claveRecibo, siguienteRecibo, leerImporte, importeBonito, mesesSinAnio, textoMeses, textoCurso, textoHorario,
         filaColecta, partesPago, textoPago, sumarMixto, resumenColecta, validarInscripcion
     };
 
