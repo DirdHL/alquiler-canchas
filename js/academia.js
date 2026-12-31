@@ -56,6 +56,7 @@
         'calendar-clock': '<path d="M16 2v3"/><path d="M17 15.5v1.7l1 .625"/><path d="M21 8.936V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.935"/><path d="M3 9h9.873"/><path d="M8 2v3"/><circle cx="17" cy="17" r="5"/>',
         'chevron-left': '<path d="m15 18-6-6 6-6"/>',
         'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+        'chevron-down': '<path d="m6 9 6 6 6-6"/>',
         'plus': '<path d="M5 12h14"/><path d="M12 5v14"/>',
         'search': '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
         'phone': '<path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384"/>',
@@ -105,6 +106,7 @@
         eliminar: null,
         hashAnterior: '',
         ultimoGrupoMes: '',
+        gruposAbiertos: '', // la ruta en la que se abrió la lista para cambiar de grupo
         mesFicha: null,
         pasar: null,
         form: null
@@ -167,6 +169,7 @@
     function grupoPorId(id) { return est.grupos.find(g => g.id === id) || null; }
     function alumnoPorId(id) { return est.alumnos.find(a => a.id === id) || null; }
     function cobroPorId(id) { return ((est.colecta && est.colecta.filas) || []).find(c => c.id === id) || null; }
+    function filaDeCobro(c) { return L.filaColecta(c, alumnoPorId(c.alumno_id), grupoPorId(c.grupo_id)); }
     function inscripcionesActivas(alumno) { return (alumno.inscripciones || []).filter(i => i.activo); }
 
     function gruposDelAlumno(alumno) {
@@ -184,7 +187,7 @@
 
     function empiezaDespues(alumno, grupoId) {
         const inscripcion = inscripcionesActivas(alumno).find(i => i.grupo_id === grupoId);
-        return inscripcion && !L.yaEmpezo(inscripcion, mesDe(hoy())) ? 'Empieza en ' + L.nombreMes(mesDe(inscripcion.desde)) : '';
+        return inscripcion && !L.yaEmpezo(inscripcion, mesDe(hoy())) ? 'Empieza en ' + L.nombreMes(L.mesDeInicio(inscripcion)) : '';
     }
 
     function clasesDelGrupo(datosMes, grupoId) { return datosMes.clases.filter(c => c.grupo_id === grupoId); }
@@ -200,10 +203,15 @@
         return L.ordenarAlumnos(est.alumnos.filter(a => ids.has(a.id)));
     }
 
+    // El día en que empezaron las clases ese mes: el de la primera lista de cualquier grupo, o '' si no hay ninguna.
+    function primeraLista(datosMes) {
+        return datosMes.clases.filter(c => c.estado === 'dictada').map(c => c.fecha).sort()[0] || '';
+    }
+
     function listaDelGrupo(grupo, mes, datosMes, alumnos) {
         const clases = clasesDelGrupo(datosMes, grupo.id);
         return L.armarListaMes({
-            grupo, mes, hoy: hoy(), clases,
+            grupo, mes, hoy: hoy(), clases, empezo: primeraLista(datosMes),
             alumnos: alumnos || alumnosParaMes(grupo, mes, clases),
             asistencias: asistenciasDe(clases)
         });
@@ -325,6 +333,7 @@
     }
 
     function traerClasesDelMes(mes) {
+        if (!L.hayClases(mes)) return Promise.resolve([]); // una lista marcada por error en esos meses no cuenta
         return traerTodo(() => est.sb.from('academia_clases').select(SEL_CLASE)
             .gte('fecha', mes + '-01').lte('fecha', L.ultimoDiaDelMes(mes)).order('id'));
     }
@@ -729,6 +738,11 @@
         };
     }
 
+    function vacioSinClases(mes) {
+        return '<div class="vacio">' + icono('calendar-clock', 'icono-grande') + '<p><strong>En ' + L.nombreMes(mes).split(' ')[0] + ' no hay clases.</strong></p>'
+            + '<p>Empiezan en ' + L.nombreMes(L.moverMesDeClases(mes, 1)) + '.</p></div>';
+    }
+
     function vacioSinHorarios() {
         return '<div class="vacio">' + icono('calendar-clock', 'icono-grande') + '<p><strong>Todavía no hay horarios.</strong></p>'
             + (puedeHorarios()
@@ -827,10 +841,13 @@
         let cuerpo;
         if (!est.grupos.length) {
             cuerpo = vacioSinHorarios();
+        } else if (!L.hayClases(fecha)) {
+            cuerpo = vacioSinClases(mesDe(fecha));
         } else if (datos.estado !== 'listo') {
             cuerpo = bloqueMesNoListo(datos, mesDe(fecha));
         } else {
             const clasesDia = datos.clases.filter(c => c.fecha === fecha);
+            const primera = primeraLista(datos);
             const dia = L.diaSemana(fecha);
             // Un horario con todos sus alumnos inscritos para más adelante todavía no tiene clases.
             const empezo = g => alumnosDeLista(g.id, mesDe(fecha)).length > 0 || !alumnosDelGrupo(g.id).length;
@@ -838,7 +855,7 @@
             const visibles = conClase.filter(g => deporte === 'todos' || g.deporte === deporte).sort(porHora);
             if (visibles.length) {
                 cuerpo = '<h2 class="subtitulo">' + plural(visibles.length, 'clase', 'clases') + '</h2>'
-                    + visibles.map(g => tarjetaClase(g, fecha, clasesDia.find(c => c.grupo_id === g.id) || null)).join('');
+                    + visibles.map(g => tarjetaClase(g, fecha, clasesDia.find(c => c.grupo_id === g.id) || null, Boolean(primera) && fecha >= primera)).join('');
             } else {
                 cuerpo = '<div class="vacio">' + icono('calendar-clock', 'icono-grande') + '<p>No hay clases '
                     + (deporte === 'todos' ? '' : 'de ' + L.DEPORTES[deporte].toLowerCase() + ' ') + 'este día.</p></div>';
@@ -853,11 +870,11 @@
         return { html: cabecera('Asistencia', { extra, acciones: botonActualizar() }) + '<main class="contenido">' + cuerpo + '</main>', tab: 'asistencia' };
     }
 
-    function tarjetaClase(grupo, fecha, clase) {
+    function tarjetaClase(grupo, fecha, clase, empezo) {
         const hoyISO = hoy();
-        const estado = L.estadoDelDia({ grupo, clase, fecha, hoy: hoyISO, ahora: minutosAhora() });
-        const tono = { tomada: 'verde', pendiente: 'ambar', olvidada: 'rojo' }[estado.tipo] || 'gris';
         const alumnos = alumnosDeLista(grupo.id, mesDe(fecha));
+        const estado = L.estadoDelDia({ grupo, clase, fecha, hoy: hoyISO, ahora: minutosAhora(), empezo: empezo && alumnos.length > 0 });
+        const tono = { tomada: 'verde', pendiente: 'ambar', olvidada: 'rojo' }[estado.tipo] || 'gris';
         let resumen = plural(alumnos.length, 'alumno', 'alumnos');
         if (clase && clase.estado === 'dictada') {
             const vinieron = (clase.asistencias || []).filter(a => a.estado === 'vino').length;
@@ -921,6 +938,7 @@
             sinNav: Boolean(barra),
             tab: 'asistencia'
         });
+        if (!L.hayClases(fecha)) return envolver(vacioSinClases(mesDe(fecha)));
         if (fecha > hoyISO) return envolver('<div class="vacio"><p>Esta clase todavía no pasa. Podrás pasar lista ese día.</p></div>');
         const datos = datosDelMes(mesDe(fecha));
         if (datos.estado !== 'listo') return envolver(bloqueMesNoListo(datos, mesDe(fecha)));
@@ -1117,37 +1135,62 @@
 
     function vistaMes(grupoIdRuta, mesRuta) {
         const hoyISO = hoy();
-        const mes = /^\d{4}-\d{2}$/.test(mesRuta || '') ? mesRuta : mesDe(hoyISO);
-        const activos = L.ordenarGrupos(est.grupos.filter(g => g.activo));
+        const mes = L.mesDeClases(/^\d{4}-\d{2}$/.test(mesRuta || '') ? mesRuta : mesDe(hoyISO));
+        const activos = L.ordenarPorNombre(est.grupos.filter(g => g.activo));
         const grupo = grupoPorId(grupoIdRuta) || grupoPorId(est.ultimoGrupoMes) || activos[0] || null;
         if (!grupo) return { html: cabecera('Lista del mes') + '<main class="contenido">' + vacioSinHorarios() + '</main>', tab: 'mes' };
         est.ultimoGrupoMes = grupo.id;
         const delDeporte = activos.filter(g => g.deporte === grupo.deporte);
         if (!grupo.activo) delDeporte.push(grupo);
-        const extra = selectorDeporte('mes', grupo.deporte, false)
-            + '<div class="chips-desplazables" role="group" aria-label="Grupo">' + delDeporte.map(g =>
-                '<a class="chip" href="#mes/' + g.id + '/' + mes + '"' + (g.id === grupo.id ? ' aria-current="true"' : '') + '>'
-                + esc(g.nombre) + ' · ' + esc(L.horaCorta(g.hora_inicio)) + (g.activo ? '' : ' (desactivado)') + '</a>').join('') + '</div>'
+        const extra = selectorDeporte('mes', grupo.deporte, false) + selectorGrupo(grupo, delDeporte)
             + '<div class="fecha-nav">'
-            + '<a class="boton-icono" href="#mes/' + grupo.id + '/' + L.moverMes(mes, -1) + '" aria-label="Mes anterior">' + icono('chevron-left') + '</a>'
+            + '<a class="boton-icono" href="#mes/' + grupo.id + '/' + L.moverMesDeClases(mes, -1) + '" aria-label="Mes anterior">' + icono('chevron-left') + '</a>'
             + '<div class="fecha-actual"><strong>' + esc(primeraMayuscula(L.nombreMes(mes))) + '</strong></div>'
-            + '<a class="boton-icono" href="#mes/' + grupo.id + '/' + L.moverMes(mes, 1) + '" aria-label="Mes siguiente">' + icono('chevron-right') + '</a></div>';
+            + '<a class="boton-icono" href="#mes/' + grupo.id + '/' + L.moverMesDeClases(mes, 1) + '" aria-label="Mes siguiente">' + icono('chevron-right') + '</a></div>';
         const datos = datosDelMes(mes);
-        let cuerpo = '<p class="texto-2">' + esc(L.textoDias(grupo.dias)) + ' · ' + esc(L.rangoHoras(grupo)) + (grupo.profesor ? ' · ' + esc(grupo.profesor) : '') + '</p>';
+        let cuerpo;
         if (datos.estado !== 'listo') {
-            cuerpo += bloqueMesNoListo(datos, mes);
+            cuerpo = bloqueMesNoListo(datos, mes);
         } else {
             const lista = listaDelGrupo(grupo, mes, datos);
             const dictadas = lista.columnas.filter(c => c.estado === 'dictada').length;
-            cuerpo += '<div class="estadisticas">'
+            cuerpo = (lista.columnas.length ? '<div class="estadisticas">'
                 + estadistica(lista.porcentaje === null ? '—' : lista.porcentaje + ' %', 'asistencia')
                 + estadistica(String(lista.totalFaltas), lista.totalFaltas === 1 ? 'falta' : 'faltas')
-                + estadistica(String(dictadas), dictadas === 1 ? 'clase con lista' : 'clases con lista') + '</div>'
+                + estadistica(String(dictadas), dictadas === 1 ? 'clase con lista' : 'clases con lista') + '</div>' : '')
                 + tablaMes(grupo, lista, mes) + pendientesMes(grupo, lista) + alertasMes(grupo, lista)
                 + '<button type="button" class="boton boton-secundario" data-accion="excel-mes" data-mes="' + mes + '">' + icono('download')
                 + 'Descargar Excel de ' + esc(L.nombreMes(mes)) + '</button>';
         }
         return { html: cabecera('Lista del mes', { extra, acciones: botonActualizar() }) + '<main class="contenido">' + cuerpo + '</main>', tab: 'mes' };
+    }
+
+    // El grupo elegido siempre a la vista. Al tocarlo se abre debajo la lista de los de ese deporte.
+    function selectorGrupo(grupo, opciones) {
+        const nombre = g => esc(g.nombre) + (g.activo ? '' : ' (desactivado)');
+        const abierta = est.gruposAbiertos === location.hash;
+        const detalle = '<span class="texto-2">' + esc(L.textoHorario(grupo)) + (grupo.profesor ? ' · ' + esc(grupo.profesor) : '') + '</span>';
+        if (opciones.length < 2) return '<div class="elegir-grupo"><div class="grupo-elegido"><strong class="titulo-tarjeta">' + nombre(grupo) + '</strong>' + detalle + '</div></div>';
+        return '<div class="elegir-grupo"><button type="button" class="grupo-elegido" data-accion="abrir-grupos" data-foco="abrir-grupos" aria-expanded="' + abierta + '">'
+            + '<span class="fila-entre"><strong class="titulo-tarjeta">' + nombre(grupo) + '</strong>'
+            + '<span class="grupo-cambiar">' + (abierta ? 'Cerrar' : 'Cambiar') + icono('chevron-down') + '</span></span>' + detalle + '</button>'
+            + (abierta ? '<ul class="lista-grupos" aria-label="Grupos de ' + L.DEPORTES[grupo.deporte].toLowerCase() + '">' + opciones.map(g => {
+                const actual = g.id === grupo.id;
+                return '<li><button type="button" data-accion="grupo-mes" data-id="' + g.id + '" data-foco="grupo-mes-' + g.id + '"' + (actual ? ' aria-current="true"' : '') + '>'
+                    + '<span class="opcion-texto"><strong>' + nombre(g) + '</strong><span class="texto-2">' + esc(L.textoHorario(g)) + '</span></span>' + (actual ? icono('check') : '') + '</button></li>';
+            }).join('') + '</ul>' : '') + '</div>';
+    }
+
+    // Va a la lista de otro grupo sin cambiar de mes. conLista: deja abierta la lista de grupos.
+    function irAGrupoMes(id, conLista) {
+        const destino = '#mes/' + id + '/' + (rutaActual().partes[1] || mesDe(hoy()));
+        est.gruposAbiertos = conLista ? destino : '';
+        if (location.hash !== destino) {
+            location.hash = destino;
+            return;
+        }
+        pintar();
+        window.scrollTo(0, 0);
     }
 
     function estadistica(valor, texto) {
@@ -1162,7 +1205,8 @@
     function tablaMes(grupo, lista, mes) {
         const hoyISO = hoy();
         if (!lista.columnas.length) {
-            return '<div class="vacio"><p>' + (mes > mesDe(hoyISO) ? 'Este mes todavía no empieza.' : 'Este grupo no tuvo clases este mes.') + '</p></div>';
+            return '<div class="vacio"><p>' + (mes > mesDe(hoyISO) ? 'Este mes todavía no empieza.'
+                : mes === mesDe(hoyISO) ? 'Este grupo todavía no tiene listas este mes. Se pasan en «Asistencia».' : 'Este grupo no tuvo clases este mes.') + '</p></div>';
         }
         if (!lista.filas.length) return '<div class="vacio"><p>Este grupo no tiene alumnos.</p></div>';
         const cabezas = lista.columnas.map(c => {
@@ -1335,19 +1379,21 @@
         const cobros = datos.filas.filter(c => c.alumno_id === a.id).sort((x, y) => y.fecha.localeCompare(x.fecha));
         return abrir + (cobros.length ? '<ul class="lista-simple">' + cobros.map(c => '<li><a class="item-grupo" href="#recibo/' + c.id + '">'
             + '<strong class="importe">' + esc(L.importeBonito(c.importe)) + '</strong>'
-            + '<span><strong>' + esc(primeraMayuscula(L.textoMeses(c.meses))) + '</strong><br><span class="texto-2">' + esc(c.curso) + ' · ' + esc(L.fechaCorta(c.fecha)) + ' · ' + esc(L.textoPago(c)) + '</span></span>'
+            + '<span><strong>' + esc(primeraMayuscula(L.textoMeses(c.meses))) + '</strong><br><span class="texto-2">' + esc(filaDeCobro(c).curso) + ' · ' + esc(L.fechaCorta(c.fecha)) + ' · ' + esc(L.textoPago(c)) + '</span></span>'
             + icono('chevron-right') + '</a></li>').join('') + '</ul>' : '<p class="texto-2">Sin pagos registrados.</p>')
             + '<a class="boton boton-secundario" href="#inscribir/alumno/' + a.id + '">' + icono('plus') + 'Registrar un pago</a></section>';
     }
 
     function seccionAsistenciaFicha(a) {
         const hoyISO = hoy();
-        const mes = est.mesFicha && est.mesFicha.id === a.id ? est.mesFicha.mes : mesDe(hoyISO);
+        const ultimo = L.mesDeClases(mesDe(hoyISO));
+        const mes = est.mesFicha && est.mesFicha.id === a.id ? est.mesFicha.mes : ultimo;
         let html = '<section class="tarjeta"><div class="fila-entre"><h2 class="subtitulo">Asistencia</h2><div class="mini-nav">'
-            + '<button type="button" class="boton-icono" data-accion="mes-ficha" data-id="' + a.id + '" data-mes="' + L.moverMes(mes, -1) + '" data-foco="ficha-mes-ant" aria-label="Mes anterior">' + icono('chevron-left') + '</button>'
+            + '<button type="button" class="boton-icono" data-accion="mes-ficha" data-id="' + a.id + '" data-mes="' + L.moverMesDeClases(mes, -1) + '" data-foco="ficha-mes-ant" aria-label="Mes anterior">' + icono('chevron-left') + '</button>'
             + '<span>' + esc(primeraMayuscula(L.nombreMes(mes))) + '</span>'
-            + '<button type="button" class="boton-icono" data-accion="mes-ficha" data-id="' + a.id + '" data-mes="' + L.moverMes(mes, 1) + '" data-foco="ficha-mes-sig" aria-label="Mes siguiente"'
-            + (mes >= mesDe(hoyISO) ? ' disabled' : '') + '>' + icono('chevron-right') + '</button></div></div>';
+            + '<button type="button" class="boton-icono" data-accion="mes-ficha" data-id="' + a.id + '" data-mes="' + L.moverMesDeClases(mes, 1) + '" data-foco="ficha-mes-sig" aria-label="Mes siguiente"'
+            + (mes >= ultimo ? ' disabled' : '') + '>' + icono('chevron-right') + '</button></div></div>';
+        if (mes > mesDe(hoyISO)) return html + '<p class="texto-2">Este mes todavía no empieza.</p></section>';
         const datos = datosDelMes(mes);
         if (datos.estado !== 'listo') return html + bloqueMesNoListo(datos, mes) + '</section>';
         const gruposMes = L.ordenarGrupos(est.grupos.filter(g => inscripcionesActivas(a).some(i => i.grupo_id === g.id && L.yaEmpezo(i, mes))
@@ -1355,7 +1401,7 @@
         if (!gruposMes.length) return html + '<p class="texto-2">Sin clases este mes.</p></section>';
         gruposMes.forEach(g => {
             const clases = clasesDelGrupo(datos, g.id);
-            const lista = L.armarListaMes({ grupo: g, mes, hoy: hoyISO, alumnos: [a], clases, asistencias: asistenciasDe(clases) });
+            const lista = L.armarListaMes({ grupo: g, mes, hoy: hoyISO, alumnos: [a], clases, asistencias: asistenciasDe(clases), empezo: primeraLista(datos) });
             const fila = lista.filas[0];
             const conLista = fila.vino + fila.faltas;
             html += '<div class="asistencia-grupo"><div class="fila-entre"><strong>' + esc(g.nombre) + ' <span class="texto-deporte deporte-' + g.deporte + '">' + L.DEPORTES[g.deporte] + '</span></strong>'
@@ -1592,6 +1638,7 @@
             return;
         }
         await refrescarAlumno(f.id, { alumno: fichaComoFila(ficha), apoderados, grupos: f.grupos });
+        est.colecta = null; // si cambió de horario, la nube también pasó sus cobros al nuevo
         f.guardando = false;
         avisar('Cambios guardados');
         if (est.form === f) {
@@ -1700,7 +1747,7 @@
         return '<section class="tarjeta tarjeta-exito" role="status">' + icono('check', 'icono-grande') + '<h2>' + (r.soloPago ? 'Pago guardado' : 'Inscripción guardada') + '</h2>'
             + '<p>' + (grupo ? esc(L.textoCurso(grupo)) + ' · ' : '') + esc(L.textoMeses(r.meses)) + '<br>'
             + (c ? '<strong>' + esc(L.importeBonito(c.importe)) + '</strong> · ' + esc(L.textoPago(c)) + (c.recibo ? ' · Recibo ' + esc(c.recibo) : '') : '<strong>Falta registrar su pago</strong>') + '</p>'
-            + '<p class="texto-2">' + (empezo ? 'Ya sale en la lista de asistencia.' : 'Saldrá en la lista de asistencia desde ' + esc(L.nombreMes(mesDe(inscripcion.desde))) + '.') + '</p></section>'
+            + '<p class="texto-2">' + (empezo ? 'Ya sale en la lista de asistencia.' : 'Saldrá en la lista de asistencia desde ' + esc(L.nombreMes(L.mesDeInicio(inscripcion))) + '.') + '</p></section>'
             + '<div class="botones-columna"><a class="boton boton-primario" href="#inscribir/otro">' + icono('user-plus') + 'Inscribir a otro</a>'
             + ((a.apoderados || []).length ? '<a class="boton boton-secundario" href="#inscribir/hermano/' + a.id + '">Inscribir a su hermano/a</a>' : '') + '</div>';
     }
@@ -1722,9 +1769,9 @@
                 + '<p>Inscribe a un alumno y su pago sale aquí.</p><a class="boton boton-primario" href="#inscribir">' + icono('user-plus') + 'Inscribir alumno</a></div>';
         }
         const consulta = L.normalizar(est.busquedaColecta).split(/\s+/).filter(Boolean);
-        const filas = delMes.map(c => ({ cobro: c, fila: L.filaColecta(c, alumnoPorId(c.alumno_id)) })).filter(({ cobro, fila }) => {
+        const filas = delMes.map(c => ({ cobro: c, fila: filaDeCobro(c) })).filter(({ cobro, fila }) => {
             if (est.formaColecta !== 'todas' && cobro.forma_pago !== est.formaColecta && cobro.forma_pago !== 'mixto') return false;
-            const texto = L.normalizar([fila.alumno, fila.documento, fila.apoderado, fila.contacto, cobro.recibo, cobro.curso, cobro.asesor, cobro.promo].filter(Boolean).join(' '));
+            const texto = L.normalizar([fila.alumno, fila.documento, fila.apoderado, fila.contacto, cobro.recibo, fila.curso, cobro.asesor, cobro.promo].filter(Boolean).join(' '));
             return consulta.every(parte => texto.includes(parte));
         }).sort((x, y) => y.cobro.fecha.localeCompare(x.cobro.fecha) || String(y.cobro.creado_en).localeCompare(String(x.cobro.creado_en)));
         const todo = L.resumenColecta(delMes);
@@ -1744,7 +1791,7 @@
         return '<li><a class="item-alumno" href="#recibo/' + cobro.id + '"><span class="item-texto">'
             + '<span class="fila-entre"><span class="nombre">' + esc(fila.alumno) + '</span><strong class="importe">' + esc(L.importeBonito(cobro.importe)) + '</strong></span>'
             + '<span class="texto-2">' + esc(L.fechaCorta(cobro.fecha).slice(0, 5)) + ' · ' + (cobro.recibo ? 'Recibo ' + esc(cobro.recibo) : 'Sin recibo') + ' · ' + esc(fila.formaPago) + '</span>'
-            + '<span class="texto-2">' + esc(cobro.curso) + ' · ' + esc(cobro.horario) + '</span>'
+            + '<span class="texto-2">' + esc(fila.curso) + ' · ' + esc(fila.horario) + '</span>'
             + '<span class="etiquetas"><span class="etiqueta">' + esc(primeraMayuscula(fila.mes)) + '</span>'
             + (cobro.promo ? '<span class="etiqueta">' + esc(cobro.promo) + '</span>' : '')
             + (cobro.asesor ? '<span class="etiqueta">Asesor: ' + esc(cobro.asesor) + '</span>' : '')
@@ -1864,7 +1911,7 @@
             // La señal cortó la respuesta, pero el cobro sí llegó a la nube.
             return {
                 html: cabecera('Ya estaba guardado', { volver }) + '<main class="contenido"><section class="tarjeta tarjeta-exito" role="status">' + icono('check', 'icono-grande')
-                    + '<h2>Este cobro sí se guardó</h2><p><strong>' + esc(L.filaColecta(yaGuardado, alumnoPorId(yaGuardado.alumno_id)).alumno) + '</strong><br>' + esc(yaGuardado.curso) + ' · ' + esc(L.importeBonito(yaGuardado.importe)) + '</p>'
+                    + '<h2>Este cobro sí se guardó</h2><p><strong>' + esc(filaDeCobro(yaGuardado).alumno) + '</strong><br>' + esc(filaDeCobro(yaGuardado).curso) + ' · ' + esc(L.importeBonito(yaGuardado.importe)) + '</p>'
                     + '<p class="texto-2">Se cortó la señal, pero llegó a la nube. No lo registres otra vez.</p></section>'
                     + '<div class="botones-columna"><a class="boton boton-primario" href="#recibo/' + yaGuardado.id + '">Revisar el cobro</a>'
                     + '<button type="button" class="boton boton-secundario" data-accion="form-de-cero">' + icono('user-plus') + 'Inscribir a otro</button></div></main>',
@@ -1914,7 +1961,7 @@
     function mesesColecta(f) {
         return '<fieldset class="campo"><legend>Mes inscrito</legend><div class="chips">' + L.mesesParaElegir(hoy(), f.meses).map(m =>
             '<button type="button" class="chip" data-accion="colecta-mes" data-valor="' + m + '" data-foco="cmes-' + m + '" aria-pressed="' + f.meses.includes(m) + '">'
-            + esc(primeraMayuscula(L.nombreMes(m))) + '</button>').join('') + '</div><span class="aviso-campo">Si son los dos meses, marca ambos.</span></fieldset>';
+            + esc(primeraMayuscula(L.nombreMes(m))) + '</button>').join('') + '</div><span class="aviso-campo">Si son varios meses, márcalos todos.</span></fieldset>';
     }
 
     function seccionPagoColecta(f) {
@@ -2010,8 +2057,8 @@
         const abrir = '<section class="tarjeta"><h2 class="subtitulo">Curso y horario</h2>';
         const cierre = mesesColecta(f) + '</section>';
         const alumno = f.alumnoId ? alumnoPorId(f.alumnoId) : null;
-        // Si el alumno ya no existe, el horario queda como se escribió.
-        if (cobro && !alumno) return abrir + '<p>' + esc(cobro.curso) + '<br><span class="texto-2">' + esc(cobro.horario) + '</span></p>' + cierre;
+        // Si el alumno ya no existe, el horario ya no se puede cambiar.
+        if (cobro && !alumno) return abrir + '<p>' + esc(filaDeCobro(cobro).curso) + '<br><span class="texto-2">' + esc(filaDeCobro(cobro).horario) + '</span></p>' + cierre;
         const visibles = L.ordenarGrupos(est.grupos.filter(g => g.deporte === f.deporte && (g.activo || g.id === d.grupoId)));
         let html = abrir + '<div class="segmentado' + (COLUMNAS[Object.keys(L.DEPORTES).length] || '') + '" role="group" aria-label="Deporte">' + Object.keys(L.DEPORTES).map(dep =>
             '<button type="button" class="seg-' + dep + '" data-accion="colecta-deporte" data-valor="' + dep + '" data-foco="cdep-' + dep + '" aria-pressed="' + (f.deporte === dep) + '">' + L.DEPORTES[dep] + '</button>').join('') + '</div>';
@@ -2079,7 +2126,7 @@
         if (!clave || !est.colecta || est.colecta.estado !== 'listo') return '';
         const otros = est.colecta.filas.filter(c => c.id !== f.cobroId && L.claveRecibo(c.recibo) === clave);
         if (!otros.length) return '';
-        return 'Ese recibo ya está en: ' + L.listaNombres(otros.slice(0, 3).map(c => L.filaColecta(c, alumnoPorId(c.alumno_id)).alumno + ' (' + L.fechaCorta(c.fecha) + ')'))
+        return 'Ese recibo ya está en: ' + L.listaNombres(otros.slice(0, 3).map(c => filaDeCobro(c).alumno + ' (' + L.fechaCorta(c.fecha) + ')'))
             + '. Si es el mismo recibo para hermanos, está bien.';
     }
 
@@ -2242,12 +2289,12 @@
             { header: 'DNI del alumno', key: 'documento', width: 15 }
         ];
         cobros.forEach(c => {
-            const fila = L.filaColecta(c, alumnoPorId(c.alumno_id));
+            const fila = filaDeCobro(c);
             const [y, m, dia] = c.fecha.split('-').map(Number);
             const partes = L.partesPago(c);
             hoja.addRow({
                 fecha: new Date(Date.UTC(y, m - 1, dia)), recibo: c.recibo || '', apoderado: fila.apoderado, alumno: fila.alumno, contacto: fila.contacto, edad: fila.edad,
-                curso: c.curso, horario: c.horario, mes: fila.mes, importe: Number(c.importe), forma: L.FORMAS_PAGO[c.forma_pago] || c.forma_pago,
+                curso: fila.curso, horario: fila.horario, mes: fila.mes, importe: Number(c.importe), forma: L.FORMAS_PAGO[c.forma_pago] || c.forma_pago,
                 efectivo: partes.efectivo || null, yape: partes.yape || null, asesor: c.asesor || '', promo: c.promo || '', documento: fila.documento
             });
         });
@@ -2437,7 +2484,7 @@
             + (g.profesor ? '<span class="texto-2">' + icono('circle-user') + esc(g.profesor) + '</span>' : '')
             + '<span class="texto-2">' + (g.cupo ? alumnos.length + ' de ' + g.cupo + ' alumnos' : plural(alumnos.length, 'alumno', 'alumnos')) + '</span></section>';
         cuerpo += '<div class="botones-columna">'
-            + (g.activo && (g.dias || []).includes(L.diaSemana(hoyISO)) && (!alumnos.length || alumnosDeLista(g.id, mesDe(hoyISO)).length) ? '<a class="boton boton-primario" href="#pasar/' + g.id + '/' + hoyISO + '">' + icono('clipboard-check') + 'Pasar lista de hoy</a>' : '')
+            + (g.activo && L.hayClases(hoyISO) && (g.dias || []).includes(L.diaSemana(hoyISO)) && (!alumnos.length || alumnosDeLista(g.id, mesDe(hoyISO)).length) ? '<a class="boton boton-primario" href="#pasar/' + g.id + '/' + hoyISO + '">' + icono('clipboard-check') + 'Pasar lista de hoy</a>' : '')
             + '<a class="boton boton-secundario" href="#mes/' + g.id + '/' + mesDe(hoyISO) + '">' + icono('table') + 'Lista del mes</a>'
             + (puedeAlumnos() && g.activo ? '<a class="boton boton-secundario" href="#inscribir/horario/' + g.id + '">' + icono('user-plus') + 'Inscribir alumno</a>' : '')
             + '</div>';
@@ -2815,13 +2862,11 @@
 
     function elegirDeporte(contexto, valor) {
         if (contexto === 'mes') {
-            const primero = L.ordenarGrupos(est.grupos.filter(g => g.activo && g.deporte === valor))[0];
-            if (!primero) {
-                avisar('Todavía no hay horarios de ' + L.DEPORTES[valor].toLowerCase() + '.');
-                return;
-            }
-            const { partes } = rutaActual();
-            location.hash = '#mes/' + primero.id + '/' + (partes[1] || mesDe(hoy()));
+            const visto = grupoPorId(est.ultimoGrupoMes);
+            if (visto && visto.deporte === valor) return; // ya está en ese deporte: no se pierde el grupo elegido
+            const primero = L.ordenarPorNombre(est.grupos.filter(g => g.activo && g.deporte === valor))[0];
+            if (primero) irAGrupoMes(primero.id, Boolean(est.gruposAbiertos));
+            else avisar('Todavía no hay horarios de ' + L.DEPORTES[valor].toLowerCase() + '.');
             return;
         }
         est.deporte[contexto] = valor;
@@ -2852,6 +2897,15 @@
             pintar();
         },
         deporte: el => elegirDeporte(el.getAttribute('data-contexto'), el.getAttribute('data-valor')),
+        'abrir-grupos': () => {
+            est.gruposAbiertos = est.gruposAbiertos ? '' : location.hash;
+            pintar();
+        },
+        'grupo-mes': el => {
+            // La lista se cierra: el foco pasa al grupo elegido.
+            app.querySelector('[data-foco="abrir-grupos"]').focus({ preventScroll: true });
+            irAGrupoMes(el.getAttribute('data-id'), false);
+        },
         marcar: el => marcar(el.getAttribute('data-alumno'), el.getAttribute('data-valor')),
         'resto-vino': () => restoVino(),
         'guardar-lista': () => guardarLista('dictada'),
@@ -3126,6 +3180,7 @@
         est.hashAnterior = evento.oldURL && evento.oldURL.includes('#') ? evento.oldURL.slice(evento.oldURL.indexOf('#')) : '';
         if (est.pasar && !(vista === 'pasar' && est.pasar.clave === partes[0] + '|' + (L.esFecha(partes[1]) ? partes[1] : hoy()))) est.pasar = null;
         if (est.form && est.form.ruta !== location.hash) est.form = null;
+        if (est.gruposAbiertos !== location.hash) est.gruposAbiertos = '';
         if (est.reciente && !(vista === 'alumno' && partes[0] === est.reciente.alumnoId)) est.reciente = null;
         est.eliminar = null;
         if (est.fase === 'listo') {

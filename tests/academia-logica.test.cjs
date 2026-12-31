@@ -271,7 +271,11 @@ test('sin DNI y sin fecha de nacimiento', () => {
 test('quien se inscribe para enero no sale en diciembre', () => {
     assert.equal(L.yaEmpezo({ desde: '2027-01-01' }, '2026-12'), false);
     assert.equal(L.yaEmpezo({ desde: '2027-01-01' }, '2027-01'), true);
-    assert.equal(L.yaEmpezo({ desde: '2026-12-17' }, '2026-12'), true, 'registrado a mitad de mes: sale en todo el mes');
+    assert.equal(L.yaEmpezo({ desde: '2027-01-17' }, '2027-01'), true, 'registrado a mitad de mes: sale en todo el mes');
+    assert.equal(L.yaEmpezo({ desde: '2026-12-17' }, '2026-12'), false, 'en diciembre no hay clases');
+    assert.equal(L.yaEmpezo({ desde: '2026-12-17' }, '2027-01'), true);
+    assert.equal(L.mesDeInicio({ desde: '2026-12-17' }), '2027-01');
+    assert.equal(L.mesDeInicio({ desde: '2027-02-01' }), '2027-02');
     assert.equal(L.yaEmpezo({}, '2026-12'), true);
 });
 
@@ -286,8 +290,10 @@ test('colecta: importes, meses y totales', () => {
     assert.equal(L.textoMeses(['2027-02', '2027-01']), 'enero y febrero 2027');
     assert.equal(L.textoMeses(['2026-12', '2027-01']), 'diciembre 2026 y enero 2027');
     assert.deepEqual(L.mesesParaElegir('2026-12-29'), ['2027-01', '2027-02'], 'solo enero y febrero');
-    assert.deepEqual(L.mesesParaElegir('2027-02-28'), ['2027-01', '2027-02']);
-    assert.deepEqual(L.mesesParaElegir('2027-03-01'), ['2028-01', '2028-02']);
+    assert.deepEqual(L.mesesParaElegir('2027-01-31'), ['2027-01', '2027-02']);
+    assert.deepEqual(L.mesesParaElegir('2027-02-01'), ['2027-01', '2027-02', '2027-03'], 'marzo recién desde febrero');
+    assert.deepEqual(L.mesesParaElegir('2027-03-31'), ['2027-01', '2027-02', '2027-03']);
+    assert.deepEqual(L.mesesParaElegir('2027-04-01'), ['2028-01', '2028-02']);
     assert.deepEqual(L.mesesParaElegir('2026-12-29', ['2026-12', '2027-01']), ['2026-12', '2027-01', '2027-02'], 'no esconde el mes de un cobro anterior');
     assert.deepEqual(L.resumenColecta([
         { importe: 0.1, forma_pago: 'yape' }, { importe: '0.20', forma_pago: 'yape' }, { importe: 100, forma_pago: 'efectivo' }
@@ -330,13 +336,40 @@ test('colecta: validar la inscripción', () => {
         ['Escribe el nombre del grupo.']);
 });
 
-test('colecta: la fila usa la ficha del alumno y, si ya no existe, lo que se guardó con el cobro', () => {
-    const cobro = { fecha: '2026-12-29', alumno: 'Ana Peres', apoderado: 'Rosa', contacto: '911111111', edad: 9, meses: ['2027-01'], forma_pago: 'yape' };
+test('temporada: solo hay clases de enero a marzo', () => {
+    assert.deepEqual(['2027-01', '2027-02-10', '2027-03-31', '2027-04', '2026-12-31'].map(L.hayClases), [true, true, true, false, false]);
+    assert.deepEqual(['2026-12', '2027-01', '2027-03', '2027-04', '2027-07', '2027-08'].map(L.mesDeClases), ['2027-01', '2027-01', '2027-03', '2027-03', '2027-03', '2028-01']);
+    assert.equal(L.moverMesDeClases('2027-01', 1), '2027-02');
+    assert.equal(L.moverMesDeClases('2027-03', 1), '2028-01');
+    assert.equal(L.moverMesDeClases('2027-01', -1), '2026-03');
+    assert.equal(L.moverMesDeClases('2026-12', 1), '2027-01');
+});
+
+test('antes de la primera lista del mes no se reclama ninguna clase', () => {
+    const base = { grupo: GRUPO, mes: '2027-01', hoy: '2027-01-08', alumnos: [ANA], clases: [], asistencias: [] };
+    assert.deepEqual(L.armarListaMes({ ...base, empezo: '' }).columnas, [], 'nadie pasó lista todavía');
+    assert.deepEqual(L.armarListaMes({ ...base, empezo: '2027-01-04' }).pendientes, ['2027-01-04', '2027-01-06', '2027-01-08'], 'el feriado del 1 no cuenta');
+    const dia = { grupo: GRUPO, clase: null, hoy: '2027-01-08', ahora: 17 * 60 };
+    assert.equal(L.estadoDelDia({ ...dia, fecha: '2027-01-01', empezo: false }).texto, 'Sin lista');
+    assert.equal(L.estadoDelDia({ ...dia, fecha: '2027-01-08', empezo: false }).texto, 'Sin lista');
+    assert.equal(L.estadoDelDia({ ...dia, fecha: '2027-01-08', ahora: 0, empezo: false }).tipo, 'mas_tarde');
+    assert.equal(L.estadoDelDia({ ...dia, fecha: '2027-01-06', empezo: true }).tipo, 'olvidada');
+});
+
+test('los grupos se ordenan por nombre para elegirlos: GRUPO 2 antes que GRUPO 10', () => {
+    const g = (nombre, dias = [1], hora_inicio = '08:00', deporte = 'natacion') => ({ nombre, dias, hora_inicio, deporte });
+    const orden = lista => L.ordenarPorNombre(lista).map(x => [x.deporte, x.nombre, x.dias.join(''), x.hora_inicio].join(' '));
+    assert.deepEqual(orden([g('Sub-12', [2], '09:00', 'voley'), g('GRUPO 10'), g('Grupo 9 '), g('GRUPO 2', [5, 1, 3], '16:00'), g('GRUPO 2', [2, 4], '07:00'), g('GRUPO 2', [1, 3, 5], '08:00'), g('Ábaco')]),
+        ['natacion Ábaco 1 08:00', 'natacion GRUPO 2 135 08:00', 'natacion GRUPO 2 513 16:00', 'natacion GRUPO 2 24 07:00', 'natacion Grupo 9  1 08:00', 'natacion GRUPO 10 1 08:00', 'voley Sub-12 2 09:00']);
+});
+
+test('colecta: la fila usa la ficha del alumno y su horario y, si ya no existen, lo que se guardó con el cobro', () => {
+    const cobro = { fecha: '2026-12-29', alumno: 'Ana Peres', apoderado: 'Rosa', contacto: '911111111', edad: 9, curso: 'Natación Basico', horario: 'Lun, Mié, Vie · 4:00 a 5:00 am', meses: ['2027-01'], forma_pago: 'yape' };
     const alumno = { ...ANA, documento: null, edad_anotada: 10, edad_anotada_el: '2026-12-29', apoderados: [{ nombre: 'Rosa Soto', celular: '922222222', orden: 1 }] };
-    assert.deepEqual(L.filaColecta(cobro, alumno),
-        { alumno: 'Ana Lucía Pérez Soto', documento: '', apoderado: 'Rosa Soto', contacto: '922222222', edad: 10, mes: 'enero 2027', formaPago: 'Yape' });
-    assert.deepEqual(L.filaColecta(cobro, null),
-        { alumno: 'Ana Peres', documento: '', apoderado: 'Rosa', contacto: '911111111', edad: 9, mes: 'enero 2027', formaPago: 'Yape' });
+    assert.deepEqual(L.filaColecta(cobro, alumno, GRUPO),
+        { alumno: 'Ana Lucía Pérez Soto', documento: '', apoderado: 'Rosa Soto', contacto: '922222222', edad: 10, curso: 'Natación Básico', horario: 'Lun, Mié, Vie · 4:00 a 5:00 pm', mes: 'enero 2027', formaPago: 'Yape' });
+    assert.deepEqual(L.filaColecta(cobro, null, null),
+        { alumno: 'Ana Peres', documento: '', apoderado: 'Rosa', contacto: '911111111', edad: 9, curso: 'Natación Basico', horario: 'Lun, Mié, Vie · 4:00 a 5:00 am', mes: 'enero 2027', formaPago: 'Yape' });
     assert.equal(L.textoCurso(GRUPO), 'Natación Básico');
     assert.equal(L.textoHorario(GRUPO), 'Lun, Mié, Vie · 4:00 a 5:00 pm');
 });
