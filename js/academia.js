@@ -43,7 +43,8 @@
         + 'inscripciones:academia_inscripciones(id,grupo_id,activo,desde)';
     const SEL_CLASE = 'id,grupo_id,fecha,estado,motivo,actualizado_en,actualizado_por,asistencias:academia_asistencias(alumno_id,estado)';
 
-    const SEL_COLECTA = 'id,fecha,recibo,alumno_id,grupo_id,alumno,apoderado,contacto,edad,curso,horario,meses,importe,forma_pago,asesor,promo,creado_en,creado_por,actualizado_en,actualizado_por';
+    // Todas las columnas, sin nombrarlas: así la colecta abre aunque falte correr el SQL que agrega importe_yape.
+    const SEL_COLECTA = '*';
 
     // Íconos de Lucide 1.93.0 (licencia ISC), copiados aquí para no descargar la librería entera.
     const ICONOS = {
@@ -264,6 +265,9 @@
         if (codigo === 'PGRST116') return 'No se encontró o no tienes permiso para cambiarlo.';
         if (codigo === '23514' && /deporte_valido/.test(texto)) {
             return 'La nube todavía no acepta este deporte. Pide al administrador que vuelva a correr academia_supabase.sql en Supabase.';
+        }
+        if (codigo === '23514' && /colecta_forma_valida/.test(texto)) {
+            return 'La nube todavía no acepta pagos con Yape y efectivo juntos, y este cobro no se guardó. Pide al administrador que vuelva a correr academia_supabase.sql en Supabase.';
         }
         if (['23514', '22P02', '22007', '22008', '23502'].includes(codigo)) return 'Algún dato no es válido. Revisa lo que escribiste.';
         if (codigo === '22023' || codigo === 'P0002') return texto;
@@ -1331,7 +1335,7 @@
         const cobros = datos.filas.filter(c => c.alumno_id === a.id).sort((x, y) => y.fecha.localeCompare(x.fecha));
         return abrir + (cobros.length ? '<ul class="lista-simple">' + cobros.map(c => '<li><a class="item-grupo" href="#recibo/' + c.id + '">'
             + '<strong class="importe">' + esc(L.importeBonito(c.importe)) + '</strong>'
-            + '<span><strong>' + esc(primeraMayuscula(L.textoMeses(c.meses))) + '</strong><br><span class="texto-2">' + esc(c.curso) + ' · ' + esc(L.fechaCorta(c.fecha)) + ' · ' + esc(L.FORMAS_PAGO[c.forma_pago]) + '</span></span>'
+            + '<span><strong>' + esc(primeraMayuscula(L.textoMeses(c.meses))) + '</strong><br><span class="texto-2">' + esc(c.curso) + ' · ' + esc(L.fechaCorta(c.fecha)) + ' · ' + esc(L.textoPago(c)) + '</span></span>'
             + icono('chevron-right') + '</a></li>').join('') + '</ul>' : '<p class="texto-2">Sin pagos registrados.</p>')
             + '<a class="boton boton-secundario" href="#inscribir/alumno/' + a.id + '">' + icono('plus') + 'Registrar un pago</a></section>';
     }
@@ -1669,7 +1673,7 @@
         if (!puedeAlumnos()) return noEncontrado('Tu usuario no puede ver la colecta.', { href: '#asistencia', texto: 'Asistencia' });
         const mes = /^\d{4}-\d{2}$/.test(mesRuta || '') ? mesRuta : mesDe(hoy());
         const acciones = '<a class="boton boton-primario boton-chico" href="#inscribir">' + icono('user-plus') + 'Inscribir</a>' + botonActualizar();
-        const formas = [['todas', 'Todo']].concat(Object.entries(L.FORMAS_PAGO));
+        const formas = [['todas', 'Todo'], ['yape', L.FORMAS_PAGO.yape], ['efectivo', L.FORMAS_PAGO.efectivo]]; // los mixtos salen en las dos
         const extra = '<div class="fecha-nav">'
             + '<a class="boton-icono" href="#colecta/' + L.moverMes(mes, -1) + '" aria-label="Mes anterior">' + icono('chevron-left') + '</a>'
             + '<div class="fecha-actual"><strong>' + esc(primeraMayuscula(L.nombreMes(mes))) + '</strong></div>'
@@ -1695,7 +1699,7 @@
         const c = r.cobro;
         return '<section class="tarjeta tarjeta-exito" role="status">' + icono('check', 'icono-grande') + '<h2>' + (r.soloPago ? 'Pago guardado' : 'Inscripción guardada') + '</h2>'
             + '<p>' + (grupo ? esc(L.textoCurso(grupo)) + ' · ' : '') + esc(L.textoMeses(r.meses)) + '<br>'
-            + (c ? '<strong>' + esc(L.importeBonito(c.importe)) + '</strong> · ' + esc(L.FORMAS_PAGO[c.forma_pago]) + (c.recibo ? ' · Recibo ' + esc(c.recibo) : '') : '<strong>Falta registrar su pago</strong>') + '</p>'
+            + (c ? '<strong>' + esc(L.importeBonito(c.importe)) + '</strong> · ' + esc(L.textoPago(c)) + (c.recibo ? ' · Recibo ' + esc(c.recibo) : '') : '<strong>Falta registrar su pago</strong>') + '</p>'
             + '<p class="texto-2">' + (empezo ? 'Ya sale en la lista de asistencia.' : 'Saldrá en la lista de asistencia desde ' + esc(L.nombreMes(mesDe(inscripcion.desde))) + '.') + '</p></section>'
             + '<div class="botones-columna"><a class="boton boton-primario" href="#inscribir/otro">' + icono('user-plus') + 'Inscribir a otro</a>'
             + ((a.apoderados || []).length ? '<a class="boton boton-secundario" href="#inscribir/hermano/' + a.id + '">Inscribir a su hermano/a</a>' : '') + '</div>';
@@ -1719,16 +1723,19 @@
         }
         const consulta = L.normalizar(est.busquedaColecta).split(/\s+/).filter(Boolean);
         const filas = delMes.map(c => ({ cobro: c, fila: L.filaColecta(c, alumnoPorId(c.alumno_id)) })).filter(({ cobro, fila }) => {
-            if (est.formaColecta !== 'todas' && cobro.forma_pago !== est.formaColecta) return false;
+            if (est.formaColecta !== 'todas' && cobro.forma_pago !== est.formaColecta && cobro.forma_pago !== 'mixto') return false;
             const texto = L.normalizar([fila.alumno, fila.documento, fila.apoderado, fila.contacto, cobro.recibo, cobro.curso, cobro.asesor, cobro.promo].filter(Boolean).join(' '));
             return consulta.every(parte => texto.includes(parte));
         }).sort((x, y) => y.cobro.fecha.localeCompare(x.cobro.fecha) || String(y.cobro.creado_en).localeCompare(String(x.cobro.creado_en)));
         const todo = L.resumenColecta(delMes);
         const visto = L.resumenColecta(filas.map(f => f.cobro));
+        // Con el filtro de Yape o efectivo, de los mixtos solo se suma esa parte.
+        const sumaVista = est.formaColecta === 'todas' ? L.importeBonito(visto.total)
+            : L.importeBonito(visto[est.formaColecta]) + ' en ' + (est.formaColecta === 'yape' ? 'Yape' : 'efectivo');
         return '<div class="estadisticas estadisticas-colecta">' + estadistica(L.importeBonito(todo.total), 'total del mes') + estadistica(L.importeBonito(todo.yape), 'Yape')
             + estadistica(L.importeBonito(todo.efectivo), 'efectivo') + '</div>'
             + '<p class="contador">' + (filas.length === delMes.length ? plural(delMes.length, 'cobro', 'cobros')
-                : filas.length + ' de ' + plural(delMes.length, 'cobro', 'cobros') + ' · ' + esc(L.importeBonito(visto.total))) + '</p>'
+                : filas.length + ' de ' + plural(delMes.length, 'cobro', 'cobros') + ' · ' + esc(sumaVista)) + '</p>'
             + (filas.length ? '<ul class="lista-alumnos">' + filas.map(itemCobro).join('') + '</ul>' : '<div class="vacio"><p>No hay cobros con esa búsqueda.</p></div>')
             + '<button type="button" class="boton boton-secundario" data-accion="excel-colecta" data-mes="' + mes + '">' + icono('download') + 'Descargar Excel de ' + esc(L.nombreMes(mes)) + '</button>';
     }
@@ -1785,7 +1792,7 @@
             clave: modo && modo !== 'otro' ? modo + '|' + id : 'nuevo',
             volver: volverDesde(modo, id),
             deporte: primero ? primero.deporte : 'natacion',
-            datos: { nombres: '', apellidos: '', tipo_documento: 'DNI', documento: '', fecha_nacimiento: '', edad: '', salud: '', notas: '', fecha: hoy(), recibo: '', grupoId: '', importe: '', forma_pago: '', asesor: '', promo: '' },
+            datos: { nombres: '', apellidos: '', tipo_documento: 'DNI', documento: '', fecha_nacimiento: '', edad: '', salud: '', notas: '', fecha: hoy(), recibo: '', grupoId: '', importe: '', forma_pago: '', efectivo: '', yape: '', asesor: '', promo: '' },
             apoderados: [apoderadoVacio()],
             nuevo: { nombre: '', dias: [], hora_inicio: '', hora_fin: '' },
             meses: [], errores: [], guardando: false, recuperado: false, reciboSugerido: null
@@ -1833,12 +1840,13 @@
 
     function iniciarFormRecibo(c, ruta) {
         const grupo = grupoPorId(c.grupo_id);
+        const partes = c.forma_pago === 'mixto' ? L.partesPago(c) : { efectivo: '', yape: '' };
         est.form = {
             tipo: 'colecta', ruta, id: c.id, cobroId: c.id, alumnoId: c.alumno_id, crear: false, conPago: true, soloPago: true, clave: 'recibo',
             deporte: grupo ? grupo.deporte : 'natacion',
             datos: {
                 fecha: c.fecha, recibo: c.recibo || '', grupoId: grupo ? grupo.id : '', importe: String(c.importe), forma_pago: c.forma_pago,
-                asesor: c.asesor || '', promo: c.promo || ''
+                efectivo: String(partes.efectivo), yape: String(partes.yape), asesor: c.asesor || '', promo: c.promo || ''
             },
             nuevo: { nombre: '', dias: [], hora_inicio: '', hora_fin: '' },
             meses: (c.meses || []).slice(), errores: [], guardando: false, recuperado: false
@@ -1920,11 +1928,20 @@
         return html + campo('datos.fecha', 'Fecha', d.fecha, { tipo: 'date', max: hoy() })
             + campo('datos.recibo', 'N° de recibo', d.recibo, { maxlength: 30, ayuda: ayudaRecibo(f) })
             + '<p class="aviso-campo aviso-ambar" id="aviso-recibo" aria-live="polite">' + esc(avisoRecibo()) + '</p>'
-            + campo('datos.importe', 'Importe (S/)', d.importe, { inputmode: 'decimal', maxlength: 12 })
-            + '<fieldset class="campo"><legend>Forma de pago</legend><div class="segmentado" role="group" aria-label="Forma de pago">' + Object.entries(L.FORMAS_PAGO).map(([valor, texto]) =>
+            + '<fieldset class="campo"><legend>Forma de pago</legend><div class="segmentado tres" role="group" aria-label="Forma de pago">' + [['yape', 'Yape'], ['efectivo', 'Efectivo'], ['mixto', 'Las dos']].map(([valor, texto]) =>
                 '<button type="button" data-accion="colecta-forma" data-valor="' + valor + '" data-foco="cforma-' + valor + '" aria-pressed="' + (d.forma_pago === valor) + '">' + texto + '</button>').join('') + '</div></fieldset>'
+            + (d.forma_pago === 'mixto'
+                ? '<div class="campo-doble campo-mitad">' + campo('datos.efectivo', 'En efectivo (S/)', d.efectivo, { inputmode: 'decimal', maxlength: 12 })
+                    + campo('datos.yape', 'En Yape (S/)', d.yape, { inputmode: 'decimal', maxlength: 12 }) + '</div>'
+                    + '<p class="total-mixto" id="total-mixto" aria-live="polite">' + esc(textoTotalMixto(d)) + '</p>'
+                : campo('datos.importe', 'Importe (S/)', d.importe, { inputmode: 'decimal', maxlength: 12 }))
             + campo('datos.asesor', 'Asesor de ventas (opcional)', d.asesor, { autocapitalize: 'words', maxlength: 60, lista: usadosEnColecta('asesor') })
             + campo('datos.promo', 'Promo (opcional)', d.promo, { maxlength: 80, lista: usadosEnColecta('promo') }) + '</section>';
+    }
+
+    function textoTotalMixto(d) {
+        const suma = L.sumarMixto(d);
+        return 'Total del recibo: ' + (suma ? L.importeBonito(suma.total) : 'se suma solo');
     }
 
     // Lo que casi nunca se llena al inscribir va escondido, para que la hoja sea corta.
@@ -2092,8 +2109,10 @@
         const limpio = texto => String(texto || '').trim().replace(/\s+/g, ' ');
         const existente = f.alumnoId ? alumnoPorId(f.alumnoId) : null;
         const grupo = grupoNuevo || grupoPorId(d.grupoId);
+        const mixto = d.forma_pago === 'mixto' ? L.sumarMixto(d) : null;
         const pago = {
-            fecha: d.fecha, recibo: limpio(d.recibo), meses: f.meses.slice().sort(), importe: L.leerImporte(d.importe), forma_pago: d.forma_pago,
+            fecha: d.fecha, recibo: limpio(d.recibo), meses: f.meses.slice().sort(), importe: mixto ? mixto.total : L.leerImporte(d.importe), forma_pago: d.forma_pago,
+            importe_yape: mixto ? mixto.yape : null,
             asesor: limpio(d.asesor), promo: limpio(d.promo),
             curso: grupo ? L.textoCurso(grupo) : '', horario: grupo ? L.textoHorario(grupo) : ''
         };
@@ -2185,7 +2204,7 @@
     }
 
     function mismoCobro(fila, pago) {
-        return fila.fecha === pago.fecha && Number(fila.importe) === pago.importe && fila.forma_pago === pago.forma_pago && fila.alumno === pago.alumno && fila.curso === pago.curso
+        return fila.fecha === pago.fecha && Number(fila.importe) === pago.importe && fila.forma_pago === pago.forma_pago && Number(fila.importe_yape || 0) === Number(pago.importe_yape || 0) && fila.alumno === pago.alumno && fila.curso === pago.curso
             && (fila.recibo || '') === pago.recibo && (fila.asesor || '') === pago.asesor && (fila.promo || '') === pago.promo && fila.meses.join() === pago.meses.join();
     }
 
@@ -2216,6 +2235,8 @@
             { header: 'Mes inscrito', key: 'mes', width: 22 },
             { header: 'Importe', key: 'importe', width: 13, style: { numFmt: '"S/" #,##0.00' } },
             { header: 'Forma de pago', key: 'forma', width: 15 },
+            { header: 'En efectivo', key: 'efectivo', width: 13, style: { numFmt: '"S/" #,##0.00' } },
+            { header: 'En Yape', key: 'yape', width: 13, style: { numFmt: '"S/" #,##0.00' } },
             { header: 'Asesor de ventas', key: 'asesor', width: 20 },
             { header: 'Promo', key: 'promo', width: 22 },
             { header: 'DNI del alumno', key: 'documento', width: 15 }
@@ -2223,9 +2244,11 @@
         cobros.forEach(c => {
             const fila = L.filaColecta(c, alumnoPorId(c.alumno_id));
             const [y, m, dia] = c.fecha.split('-').map(Number);
+            const partes = L.partesPago(c);
             hoja.addRow({
                 fecha: new Date(Date.UTC(y, m - 1, dia)), recibo: c.recibo || '', apoderado: fila.apoderado, alumno: fila.alumno, contacto: fila.contacto, edad: fila.edad,
-                curso: c.curso, horario: c.horario, mes: fila.mes, importe: Number(c.importe), forma: fila.formaPago, asesor: c.asesor || '', promo: c.promo || '', documento: fila.documento
+                curso: c.curso, horario: c.horario, mes: fila.mes, importe: Number(c.importe), forma: L.FORMAS_PAGO[c.forma_pago] || c.forma_pago,
+                efectivo: partes.efectivo || null, yape: partes.yape || null, asesor: c.asesor || '', promo: c.promo || '', documento: fila.documento
             });
         });
         const resumen = L.resumenColecta(cobros);
@@ -3027,6 +3050,7 @@
             if (clave === 'edad' || clave === 'fecha_nacimiento') poner('nota-contacto', notaContacto());
             if (clave === 'tipo_documento') pintar();
             if (clave === 'recibo') poner('aviso-recibo', avisoRecibo());
+            if (clave === 'efectivo' || clave === 'yape') poner('total-mixto', textoTotalMixto(f.datos));
             guardarBorradorColecta();
             return;
         }

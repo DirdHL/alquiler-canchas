@@ -637,6 +637,7 @@ textarea { min-height: 80px; resize: vertical; }
 .aviso-campo:empty { display: none; }
 #aviso-documento, .aviso-ambar { color: var(--ambar); font-weight: 600; }
 .campo-doble.campo-mitad { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.total-mixto { font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* Colecta */
 .estadisticas.estadisticas-colecta { grid-template-columns: repeat(2, minmax(0, 1fr)); }

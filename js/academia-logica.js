@@ -10,7 +10,7 @@
     const PARENTESCOS = ['Mamá', 'Papá', 'Abuelo/a', 'Tío/a', 'Hermano/a', 'Otro'];
     const TIPOS_DOCUMENTO = { DNI: 'DNI', CE: 'Carné de extranjería', PAS: 'Pasaporte' };
     const MAYORIA_DE_EDAD = 18;
-    const FORMAS_PAGO = { yape: 'Yape', efectivo: 'Efectivo' };
+    const FORMAS_PAGO = { yape: 'Yape', efectivo: 'Efectivo', mixto: 'Yape y efectivo' };
 
     function normalizar(texto) {
         return String(texto ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -468,16 +468,41 @@
             contacto: apoderado ? apoderado.celular : cobro.contacto || '',
             edad: (alumno && edadDe(alumno, cobro.fecha)) || cobro.edad || null,
             mes: textoMeses(cobro.meses),
-            formaPago: FORMAS_PAGO[cobro.forma_pago] || cobro.forma_pago
+            formaPago: textoPago(cobro)
         };
+    }
+
+    function enCentimos(importe) {
+        return Math.round(Number(importe || 0) * 100);
+    }
+
+    // Cuánto de un cobro fue en Yape y cuánto en efectivo. En los mixtos la nube guarda el total y la parte de Yape.
+    function partesPago(cobro) {
+        const total = enCentimos(cobro.importe);
+        const yape = cobro.forma_pago === 'mixto' ? enCentimos(cobro.importe_yape) : cobro.forma_pago === 'yape' ? total : 0;
+        return { yape: yape / 100, efectivo: (total - yape) / 100 };
+    }
+
+    function textoPago(cobro) {
+        if (cobro.forma_pago !== 'mixto') return FORMAS_PAGO[cobro.forma_pago] || cobro.forma_pago;
+        const partes = partesPago(cobro);
+        return 'Efectivo ' + importeBonito(partes.efectivo) + ' + Yape ' + importeBonito(partes.yape);
+    }
+
+    // Lo escrito en las dos casillas de un pago mixto, ya sumado. null si falta alguna parte.
+    function sumarMixto(datos) {
+        const efectivo = leerImporte(datos.efectivo);
+        const yape = leerImporte(datos.yape);
+        return efectivo && yape ? { total: (enCentimos(efectivo) + enCentimos(yape)) / 100, yape } : null;
     }
 
     function resumenColecta(cobros) {
         const centimos = { total: 0, yape: 0, efectivo: 0 };
         cobros.forEach(cobro => {
-            const valor = Math.round(Number(cobro.importe) * 100);
-            centimos.total += valor;
-            if (cobro.forma_pago in FORMAS_PAGO) centimos[cobro.forma_pago] += valor;
+            const partes = partesPago(cobro);
+            centimos.total += enCentimos(cobro.importe);
+            centimos.yape += enCentimos(partes.yape);
+            centimos.efectivo += enCentimos(partes.efectivo);
         });
         return { cantidad: cobros.length, total: centimos.total / 100, yape: centimos.yape / 100, efectivo: centimos.efectivo / 100 };
     }
@@ -500,8 +525,12 @@
         if (datos.sinPago) return errores;
         if (!esFecha(datos.fecha)) errores.push('Escribe la fecha del recibo.');
         else if (datos.fecha > hoy) errores.push('La fecha del recibo no puede ser después de hoy.');
+        if (datos.forma_pago === 'mixto') {
+            if (!sumarMixto(datos)) errores.push('Escribe cuánto fue en efectivo y cuánto en Yape, solo con números. Si todo fue de una sola forma, elige esa.');
+            return errores;
+        }
         if (leerImporte(datos.importe) === null) errores.push('Escribe el importe solo con números. Por ejemplo: 120 o 120.50.');
-        if (!FORMAS_PAGO[datos.forma_pago]) errores.push('Elige la forma de pago: Yape o efectivo.');
+        if (!FORMAS_PAGO[datos.forma_pago]) errores.push('Elige la forma de pago: Yape, efectivo o las dos.');
         return errores;
     }
 
@@ -527,7 +556,7 @@
         ordenarAlumnos, ordenarGrupos, fechasDeClase, armarListaMes, yaEmpezo, historialPrevio, notaPrevia, notaConFaltaDeHoy,
         estadoDelDia, contactoDe, enlaceWhatsApp, mensajeFalta, mensajeFaltasDelMes, validarAlumno, validarGrupo,
         mismoNombre, alumnosParecidos, claveRecibo, siguienteRecibo, leerImporte, importeBonito, textoMeses, mesesParaElegir, textoCurso, textoHorario,
-        filaColecta, resumenColecta, validarInscripcion
+        filaColecta, partesPago, textoPago, sumarMixto, resumenColecta, validarInscripcion
     };
 
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

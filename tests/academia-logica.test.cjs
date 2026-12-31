@@ -322,7 +322,7 @@ test('colecta: validar la inscripción', () => {
     assert.deepEqual(L.validarInscripcion(pago, { hoy, alumnos }), [], 'si ya está registrado solo se pide el pago');
     assert.deepEqual(L.validarInscripcion({ ...pago, grupoId: '', fecha: '2026-12-30', meses: [], importe: '', forma_pago: '' }, { hoy }), [
         'Elige el curso y horario.', 'Elige el mes inscrito.', 'La fecha del recibo no puede ser después de hoy.',
-        'Escribe el importe solo con números. Por ejemplo: 120 o 120.50.', 'Elige la forma de pago: Yape o efectivo.'
+        'Escribe el importe solo con números. Por ejemplo: 120 o 120.50.', 'Elige la forma de pago: Yape, efectivo o las dos.'
     ]);
     assert.deepEqual(L.validarInscripcion({ ...buena, sinPago: true, importe: '', forma_pago: '', fecha: '' }, { hoy }), [], 'todavía no pagó: no se pide el recibo');
     assert.deepEqual(L.validarInscripcion({ ...buena, sinPago: true, meses: [] }, { hoy }), ['Elige el mes inscrito.']);
@@ -339,6 +339,28 @@ test('colecta: la fila usa la ficha del alumno y, si ya no existe, lo que se gua
         { alumno: 'Ana Peres', documento: '', apoderado: 'Rosa', contacto: '911111111', edad: 9, mes: 'enero 2027', formaPago: 'Yape' });
     assert.equal(L.textoCurso(GRUPO), 'Natación Básico');
     assert.equal(L.textoHorario(GRUPO), 'Lun, Mié, Vie · 4:00 a 5:00 pm');
+});
+
+test('colecta: un recibo pagado parte en efectivo y parte en Yape', () => {
+    const cobro = { importe: '250.00', forma_pago: 'mixto', importe_yape: '50.00', fecha: '2026-12-29', alumno: 'Ana', meses: ['2027-01'] };
+    assert.deepEqual(L.partesPago(cobro), { yape: 50, efectivo: 200 });
+    assert.equal(L.textoPago(cobro), 'Efectivo S/ 200 + Yape S/ 50');
+    assert.equal(L.filaColecta(cobro, null).formaPago, 'Efectivo S/ 200 + Yape S/ 50');
+    assert.deepEqual(L.partesPago({ importe: 100.3, forma_pago: 'mixto', importe_yape: 0.1 }), { yape: 0.1, efectivo: 100.2 }, 'sin errores de céntimos');
+    assert.deepEqual(L.partesPago({ importe: 120, forma_pago: 'yape', importe_yape: null }), { yape: 120, efectivo: 0 });
+    assert.deepEqual(L.resumenColecta([cobro, { importe: 100, forma_pago: 'yape' }, { importe: 30, forma_pago: 'efectivo' }]),
+        { cantidad: 3, total: 380, yape: 150, efectivo: 230 }, 'cada parte suma donde corresponde');
+
+    assert.deepEqual(L.sumarMixto({ efectivo: '200', yape: 'S/ 50,50' }), { total: 250.5, yape: 50.5 });
+    for (const [efectivo, yape] of [['200', ''], ['', '50'], ['200', '0'], ['0', '50'], ['abc', '50'], [undefined, undefined]]) {
+        assert.equal(L.sumarMixto({ efectivo, yape }), null, efectivo + ' y ' + yape);
+    }
+
+    const hoy = '2026-12-29';
+    const pago = { alumnoId: 'a1', grupoId: 'g1', fecha: hoy, meses: ['2027-01'], importe: '', forma_pago: 'mixto', efectivo: '200', yape: '50' };
+    assert.deepEqual(L.validarInscripcion(pago, { hoy }), [], 'el total no se escribe: se suma solo');
+    assert.deepEqual(L.validarInscripcion({ ...pago, yape: '' }, { hoy }),
+        ['Escribe cuánto fue en efectivo y cuánto en Yape, solo con números. Si todo fue de una sola forma, elige esa.']);
 });
 
 test('colecta: el N° de recibo que sigue', () => {

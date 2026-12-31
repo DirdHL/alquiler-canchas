@@ -159,6 +159,7 @@ create table if not exists public.academia_colecta (
     meses text[] not null,
     importe numeric(8, 2) not null,
     forma_pago text not null,
+    importe_yape numeric(8, 2),
     asesor text,
     promo text,
     creado_en timestamptz not null default now(),
@@ -166,9 +167,19 @@ create table if not exists public.academia_colecta (
     actualizado_en timestamptz not null default now(),
     actualizado_por text,
     constraint academia_colecta_meses_validos check (cardinality(meses) between 1 and 12),
-    constraint academia_colecta_importe_valido check (importe >= 0),
-    constraint academia_colecta_forma_valida check (forma_pago in ('yape', 'efectivo'))
+    constraint academia_colecta_importe_valido check (importe >= 0)
 );
+
+-- El pago con Yape y efectivo juntos se agregó después: si la tabla ya existía, esto la actualiza.
+-- 'mixto': importe es el total del recibo, importe_yape lo que fue en Yape, y el resto es efectivo.
+-- En los demás cobros importe_yape queda vacío. Los cobros ya registrados no cambian.
+alter table public.academia_colecta add column if not exists importe_yape numeric(8, 2);
+alter table public.academia_colecta drop constraint if exists academia_colecta_forma_valida;
+alter table public.academia_colecta add constraint academia_colecta_forma_valida
+    check (forma_pago in ('yape', 'efectivo', 'mixto'));
+alter table public.academia_colecta drop constraint if exists academia_colecta_yape_valido;
+alter table public.academia_colecta add constraint academia_colecta_yape_valido
+    check (case when forma_pago = 'mixto' then importe_yape is not null and importe_yape > 0 and importe_yape < importe else importe_yape is null end);
 create index if not exists academia_colecta_fecha on public.academia_colecta (fecha);
 create index if not exists academia_colecta_alumno on public.academia_colecta (alumno_id);
 create index if not exists academia_colecta_grupo on public.academia_colecta (grupo_id);
@@ -619,7 +630,7 @@ begin
 
     insert into public.academia_colecta (
         id, fecha, recibo, alumno_id, grupo_id, alumno, apoderado, contacto, edad, curso, horario,
-        meses, importe, forma_pago, asesor, promo, creado_por
+        meses, importe, forma_pago, importe_yape, asesor, promo, creado_por
     )
     values (
         p_id,
@@ -636,6 +647,7 @@ begin
         v_meses,
         (p_pago ->> 'importe')::numeric,
         p_pago ->> 'forma_pago',
+        case when p_pago ->> 'forma_pago' = 'mixto' then nullif(p_pago ->> 'importe_yape', '')::numeric end,
         nullif(trim(coalesce(p_pago ->> 'asesor', '')), ''),
         nullif(trim(coalesce(p_pago ->> 'promo', '')), ''),
         lower(auth.jwt() ->> 'email')
@@ -725,6 +737,7 @@ begin
         meses = v_meses,
         importe = (p_pago ->> 'importe')::numeric,
         forma_pago = p_pago ->> 'forma_pago',
+        importe_yape = case when p_pago ->> 'forma_pago' = 'mixto' then nullif(p_pago ->> 'importe_yape', '')::numeric end,
         asesor = nullif(trim(coalesce(p_pago ->> 'asesor', '')), ''),
         promo = nullif(trim(coalesce(p_pago ->> 'promo', '')), ''),
         grupo_id = coalesce(p_grupo, grupo_id),
